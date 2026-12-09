@@ -1,0 +1,17 @@
+using System.Globalization;
+using System.Security.Claims;
+
+namespace WebApi.Auth;
+
+internal static class AuthenticatedUser
+{
+    public static bool TryGetId(ClaimsPrincipal principal, out long userId)
+    {
+        userId = default;
+
+        return principal.Identity is ClaimsIdentity { IsAuthenticated: true } identity
+            && long.TryParse(identity.FindFirst(ClaimTypes.NameIdentifier)?.Value, NumberStyles.None,
+                CultureInfo.InvariantCulture, out userId)
+            && userId > 0;
+    }
+}
