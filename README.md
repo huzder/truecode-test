@@ -2,6 +2,12 @@
 
 Нужны .NET 9 SDK и Docker.
 
+## Спецификации
+
+- [Code rules](specifications/code-rules.md) — правила реализации и тестирования.
+- [Domain descriptions](specifications/domain-descriptions.md) — предметная область и сценарии API.
+- [Спецификации эндпоинтов](specifications/features/README.md) — бизнес-процессы, контракты и приёмочные тесты.
+
 ## Запуск
 
 ```
