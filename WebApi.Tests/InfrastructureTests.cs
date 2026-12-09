@@ -2,8 +2,11 @@ using System.ComponentModel.DataAnnotations;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Claims;
 using System.Text.Json;
 using Common;
+using Common.Caching;
+using Common.Infrastructure.Auth;
 using Common.Infrastructure.Filters;
 using Common.Infrastructure.RateLimiting;
 using DataAccessLayer;
@@ -182,6 +185,13 @@ internal sealed class InfrastructureTests
     }
 
     [TestMethod]
+    public async Task RateLimitLeavesUnmatchedRequestsToRouting()
+    {
+        using var response = await _client.GetAsync($"{Route}/unmatched");
+        Assert.AreEqual(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [TestMethod]
     public async Task RateLimitReadsCurrentConfigurationForEachRequest()
     {
         const string setting = "RpsLimitation:RequestsPerMinute";
@@ -222,6 +232,62 @@ internal sealed class InfrastructureTests
 
         using var expired = await GetAsync($"{Route}/pass", expiredUser);
         await AssertConflictAsync(expired, "pass-expired");
+    }
+
+    [TestMethod]
+    public void ActivePassRequiresTrueBooleanFromCurrentRequest()
+    {
+        var context = new DefaultHttpContext();
+        Assert.IsFalse(context.HasActivePass());
+
+        context.SetHasActivePass(false);
+        Assert.IsFalse(context.HasActivePass());
+
+        context.SetHasActivePass(true);
+        Assert.IsTrue(context.HasActivePass());
+        Assert.IsFalse(new DefaultHttpContext().HasActivePass());
+
+        var key = context.Items.Keys.Single();
+        context.Items[key] = "true";
+        Assert.IsFalse(context.HasActivePass());
+    }
+
+    [TestMethod]
+    [DataRow(null)]
+    [DataRow("invalid")]
+    [DataRow("0")]
+    public void AuthenticatedIdentityNeedsPositiveNumericUserId(string? claimValue)
+    {
+        var identity = new ClaimsIdentity(authenticationType: "Bearer");
+        if (claimValue is not null)
+        {
+            identity.AddClaim(new Claim(ClaimTypes.NameIdentifier, claimValue));
+        }
+
+        Assert.IsFalse(AuthenticatedUser.TryGetId(new ClaimsPrincipal(identity), out _));
+    }
+
+    [TestMethod]
+    public async Task RegisteredRedisCacheStoresReadsAndRemovesValues()
+    {
+        var cache = _factory.Services.GetRequiredService<ICacheService>();
+        var key = $"infrastructure-tests:cache:{Guid.NewGuid():N}";
+
+        Assert.IsNull(await cache.GetAsync<string>(key));
+        try
+        {
+            await cache.SetAsync(key, "default TTL");
+            Assert.AreEqual("default TTL", await cache.GetAsync<string>(key));
+
+            await cache.SetAsync(key, "explicit TTL", TimeSpan.FromMinutes(1));
+            Assert.AreEqual("explicit TTL", await cache.GetAsync<string>(key));
+        }
+        finally
+        {
+            await cache.RemoveAsync(key);
+        }
+
+        Assert.IsNull(await cache.GetAsync<string>(key));
     }
 
     private static async Task<long> CreateUserWithPassAsync(DateOnly validUntil)

@@ -9,10 +9,11 @@ internal sealed class DomainResponseFilter(ProblemDetailsFactory problemDetailsF
 {
     public void OnResultExecuting(ResultExecutingContext context)
     {
-        var value = context.Result switch
+        var result = context.Result;
+        var value = result switch
         {
-            ObjectResult result => result.Value,
-            JsonResult result => result.Value,
+            ObjectResult objectValue => objectValue.Value,
+            JsonResult jsonValue => jsonValue.Value,
             _ => null
         };
 
@@ -37,10 +38,10 @@ internal sealed class DomainResponseFilter(ProblemDetailsFactory problemDetailsF
             return;
         }
 
-        if (context.Result is ObjectResult objectResult)
+        if (result is ObjectResult objectResult)
             objectResult.StatusCode = status;
-        else if (context.Result is JsonResult jsonResult)
-            jsonResult.StatusCode = status;
+        else
+            ((JsonResult)result).StatusCode = status;
     }
 
     public void OnResultExecuted(ResultExecutedContext context)
