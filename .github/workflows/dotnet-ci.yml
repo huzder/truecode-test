@@ -1,0 +1,32 @@
+name: .NET CI
+
+on:
+  pull_request:
+  merge_group:
+    types: [checks_requested]
+
+permissions:
+  contents: read
+
+jobs:
+  dotnet-test:
+    name: dotnet test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET 9
+        uses: actions/setup-dotnet@v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Start PostgreSQL and Redis
+        run: docker compose up --detach --wait --wait-timeout 120
+
+      - name: Run solution tests
+        run: dotnet test FitnessClub.sln --configuration Release
