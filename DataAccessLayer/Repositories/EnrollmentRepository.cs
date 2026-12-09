@@ -14,7 +14,7 @@ internal sealed class EnrollmentRepository : GenericRepository<Enrollment>, IEnr
     public async Task<List<Enrollment>> GetByUserAsync(long userId, CancellationToken ct = default)
     {
         return await _dbSet
-            .Where(x => x.UserId == userId)
+            .Where(x => x.UserId == userId && (x.Status == "active" || x.Status == "cancelled"))
             .ToListAsync(ct);
     }
 }

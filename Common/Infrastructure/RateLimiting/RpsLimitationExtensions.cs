@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
@@ -6,8 +5,9 @@ namespace Common.Infrastructure.RateLimiting;
 
 public static class RpsLimitationExtensions
 {
-    public static IServiceCollection AddRpsLimitation(this IServiceCollection services)
+    public static IMvcBuilder AddRpsLimitation(this IMvcBuilder mvc)
     {
+        var services = mvc.Services;
         services.AddOptions<RpsLimitationOptions>()
             .BindConfiguration(RpsLimitationOptions.SectionName)
             .Validate(options => options.RequestsPerMinute > 0, "RequestsPerMinute must be positive.")
@@ -15,11 +15,6 @@ public static class RpsLimitationExtensions
         services.AddScoped<IRpsLimitationOptions>(provider =>
             provider.GetRequiredService<IOptionsSnapshot<RpsLimitationOptions>>().Value);
 
-        return services;
-    }
-
-    public static IApplicationBuilder UseRpsLimitation(this IApplicationBuilder app)
-    {
-        return app.UseMiddleware<RpsLimitationMiddleware>();
+        return mvc.AddMvcOptions(options => options.Filters.Add<RpsLimitationFilter>(order: int.MinValue));
     }
 }

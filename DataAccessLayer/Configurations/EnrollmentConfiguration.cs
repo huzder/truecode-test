@@ -8,7 +8,7 @@ internal sealed class EnrollmentConfiguration : IEntityTypeConfiguration<Enrollm
 {
     public void Configure(EntityTypeBuilder<Enrollment> builder)
     {
-        builder.ToTable("enrollments");
+        builder.ToTable("enrollments", table => table.HasCheckConstraint("CK_enrollments_positive_seats", "seats > 0"));
 
         builder.HasKey(x => x.Id);
 
@@ -19,6 +19,10 @@ internal sealed class EnrollmentConfiguration : IEntityTypeConfiguration<Enrollm
         builder.Property(x => x.Status).HasColumnName("status").IsRequired();
         builder.Property(x => x.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp with time zone");
         builder.Property(x => x.CancelledAt).HasColumnName("cancelled_at").HasColumnType("timestamp with time zone");
+        builder.Property(x => x.RefundedVisits).HasColumnName("refunded_visits").HasDefaultValue(0);
+        builder.HasIndex(x => x.ClassId, "IX_enrollments_active_class_id").HasFilter("status = 'active'");
+        builder.HasIndex(x => new { x.ClassId, x.UserId }).IsUnique().HasFilter("status = 'queued'");
+        builder.HasIndex(x => new { x.ClassId, x.CreatedAt, x.Id }).HasFilter("status = 'queued'");
 
         builder
             .HasOne<User>()

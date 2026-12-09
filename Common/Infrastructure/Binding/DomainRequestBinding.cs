@@ -1,5 +1,4 @@
 using System.Reflection;
-using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
@@ -38,15 +37,15 @@ internal static class DomainRequestBinding
             var onDeserialized = typeInfo.OnDeserialized;
             typeInfo.OnDeserialized = model =>
             {
-                SetUserId((IDomainRequest)model, httpContextAccessor.HttpContext?.User);
+                SetUserId((IDomainRequest)model, httpContextAccessor.HttpContext);
                 onDeserialized?.Invoke(model);
             };
         });
     }
 
-    public static void SetUserId(IDomainRequest model, ClaimsPrincipal? principal)
+    public static void SetUserId(IDomainRequest model, HttpContext? context)
     {
-        if (principal is not null && AuthenticatedUser.TryGetId(principal, out var userId))
+        if (context is not null && AuthenticatedUser.TryGetId(context.User, out var userId))
         {
             model.UserId = userId;
         }
@@ -100,7 +99,7 @@ internal sealed class DomainRequestModelBinderProvider(IModelBinderProvider inne
 
             if (context.Result.Model is IDomainRequest request)
             {
-                DomainRequestBinding.SetUserId(request, context.HttpContext.User);
+                DomainRequestBinding.SetUserId(request, context.HttpContext);
             }
         }
     }

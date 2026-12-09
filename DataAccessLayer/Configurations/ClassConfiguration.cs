@@ -26,5 +26,6 @@ internal sealed class ClassConfiguration : IEntityTypeConfiguration<Class>
             .HasForeignKey(x => x.RoomId);
 
         builder.HasQueryFilter(x => !x.IsCancelled);
+        builder.HasIndex(x => new { x.StartsAt, x.Id });
     }
 }

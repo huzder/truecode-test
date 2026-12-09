@@ -4,11 +4,16 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.AspNetCore.Mvc.Infrastructure;
 using StackExchange.Redis;
 
 namespace Common.Infrastructure.RateLimiting;
 
-internal sealed class RpsLimitationMiddleware
+internal sealed class RpsLimitationFilter(
+    IConnectionMultiplexer connection,
+    IRpsLimitationOptions options,
+    ProblemDetailsFactory problemDetailsFactory) : IAsyncActionFilter
 {
     private const int WindowMilliseconds = 60_000;
 
@@ -31,56 +36,38 @@ internal sealed class RpsLimitationMiddleware
         return 0
         """;
 
-    private readonly RequestDelegate _next;
-    private readonly IDatabase _database;
-
-    public RpsLimitationMiddleware(RequestDelegate next, IConnectionMultiplexer connection)
+    public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
-        _next = next;
-        _database = connection.GetDatabase();
-    }
-
-    public async Task InvokeAsync(
-        HttpContext context,
-        IRpsLimitationOptions options,
-        IProblemDetailsService problemDetailsService)
-    {
-        if (context.GetEndpoint()?.Metadata.GetMetadata<RpsLimitationAttribute>() is null)
+        var httpContext = context.HttpContext;
+        if (!context.ActionDescriptor.EndpointMetadata.OfType<RpsLimitationAttribute>().Any())
         {
-            await _next(context);
+            await next();
             return;
         }
 
-        var authentication = await context.AuthenticateAsync(JwtBearerDefaults.AuthenticationScheme);
+        var authentication = await httpContext.AuthenticateAsync(JwtBearerDefaults.AuthenticationScheme);
         if (authentication.Principal is null || !AuthenticatedUser.TryGetId(authentication.Principal, out var userId))
         {
-            await context.ChallengeAsync(JwtBearerDefaults.AuthenticationScheme);
+            context.Result = new ChallengeResult(JwtBearerDefaults.AuthenticationScheme);
             return;
         }
 
         var key = $"fitness-club:rate-limit:{userId.ToString(CultureInfo.InvariantCulture)}";
-        var retryAfter = (long)await _database.ScriptEvaluateAsync(
+        var retryAfter = (long)await connection.GetDatabase().ScriptEvaluateAsync(
             AcquireScript,
             [key],
             [options.RequestsPerMinute, WindowMilliseconds, Guid.NewGuid().ToString("N")])
-            .WaitAsync(context.RequestAborted);
+            .WaitAsync(httpContext.RequestAborted);
 
         if (retryAfter == 0)
         {
-            await _next(context);
+            await next();
             return;
         }
 
-        context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
-        context.Response.Headers.RetryAfter = retryAfter.ToString(CultureInfo.InvariantCulture);
-        await problemDetailsService.TryWriteAsync(new ProblemDetailsContext
-        {
-            HttpContext = context,
-            ProblemDetails = new ProblemDetails
-            {
-                Status = StatusCodes.Status429TooManyRequests,
-                Title = "Too many requests"
-            }
-        });
+        httpContext.Response.Headers.RetryAfter = retryAfter.ToString(CultureInfo.InvariantCulture);
+        var problem = problemDetailsFactory.CreateProblemDetails(httpContext, StatusCodes.Status429TooManyRequests,
+            title: "Too many requests");
+        context.Result = new ObjectResult(problem) { StatusCode = problem.Status };
     }
 }
