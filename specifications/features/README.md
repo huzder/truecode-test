@@ -2,16 +2,16 @@
 
 Каждая спецификация описывает бизнес-процесс, HTTP-контракт и приёмочные тесты одного эндпоинта. Предметная область и правила реализации описаны отдельно. [Domain descriptions](../domain-descriptions.md) · [Code rules](../code-rules.md) · [Исходное задание](../../ЗАДАНИЕ.md)
 
-| Фича | Эндпоинт | Спецификация |
-| --- | --- | --- |
-| Создать бронь | `POST /enrollments` | [enrollment-create](enrollment-create/README.md) |
-| Изменить число мест | `POST /enrollments/{id}/seats` | [enrollment-update-seats](enrollment-update-seats/README.md) |
-| Отменить бронь | `POST /enrollments/{id}/cancel` | [enrollment-cancel](enrollment-cancel/README.md) |
-| Получить карточку брони | `GET /enrollments/{id}` | [enrollment-details](enrollment-details/README.md) |
-| Получить расписание | `GET /schedule` | [schedule](schedule/README.md) |
-| Получить загруженность залов | `GET /analytics/load` | [room-load](room-load/README.md) |
-| Встать в очередь | `POST /enrollments/waitlist` | [waitlist-join](waitlist-join/README.md) |
-| Уйти из очереди | `POST /enrollments/waitlist/{id}/cancel` | [waitlist-cancel](waitlist-cancel/README.md) |
+| Фича | Эндпоинт | Спецификация | Диаграмма |
+| --- | --- | --- | --- |
+| Создать бронь | `POST /enrollments` | [enrollment-create](enrollment-create/README.md) | [Создание брони](enrollment-create/diagram.md) |
+| Изменить число мест | `POST /enrollments/{id}/seats` | [enrollment-update-seats](enrollment-update-seats/README.md) | [Изменение мест](enrollment-update-seats/diagram.md) |
+| Отменить бронь | `POST /enrollments/{id}/cancel` | [enrollment-cancel](enrollment-cancel/README.md) | [Отмена и распределение мест](enrollment-cancel/diagram.md) |
+| Получить карточку брони | `GET /enrollments/{id}` | [enrollment-details](enrollment-details/README.md) | [Чтение карточки](enrollment-details/diagram.md) |
+| Получить расписание | `GET /schedule` | [schedule](schedule/README.md) | [Чтение страницы расписания](schedule/diagram.md) |
+| Получить загруженность залов | `GET /analytics/load` | [room-load](room-load/README.md) | [Расчёт загруженности](room-load/diagram.md) |
+| Встать в очередь | `POST /enrollments/waitlist` | [waitlist-join](waitlist-join/README.md) | [Постановка в лист ожидания](waitlist-join/diagram.md) |
+| Уйти из очереди | `POST /enrollments/waitlist/{id}/cancel` | [waitlist-cancel](waitlist-cancel/README.md) | [Выход из листа ожидания](waitlist-cancel/diagram.md) |
 
 ## Общие приёмочные проверки
 

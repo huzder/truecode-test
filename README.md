@@ -7,6 +7,7 @@
 - [Code rules](specifications/code-rules.md) — правила реализации и тестирования.
 - [Domain descriptions](specifications/domain-descriptions.md) — предметная область и сценарии API.
 - [Спецификации эндпоинтов](specifications/features/README.md) — бизнес-процессы, контракты и приёмочные тесты.
+- [Архитектурный черновик](specifications/architecture-draft.md) — агрегаты, события, взаимодействия модулей и фоновые очереди.
 
 ## Запуск
 
