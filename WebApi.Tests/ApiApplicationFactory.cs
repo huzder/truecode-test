@@ -4,7 +4,7 @@ using Microsoft.Extensions.Configuration;
 
 namespace WebApi.Tests;
 
-public class ApiApplicationFactory : WebApplicationFactory<Program>
+internal sealed class ApiApplicationFactory : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {

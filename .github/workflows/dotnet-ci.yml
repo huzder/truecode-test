@@ -16,6 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Set up .NET 9
@@ -25,8 +26,48 @@ jobs:
         with:
           dotnet-version: '9.0.x'
 
+      - name: Test the coverage check
+        run: python3 -B -m unittest discover -s .github/scripts -p 'test_check_coverage.py'
+
+      - name: Prepare coverage baseline
+        id: coverage-base
+        env:
+          MERGE_GROUP_BASE: ${{ github.event.merge_group.base_sha }}
+        run: |
+          case "$GITHUB_EVENT_NAME" in
+            pull_request) base_ref=$(git rev-parse --verify 'HEAD^1') ;;
+            merge_group) base_ref=${MERGE_GROUP_BASE:?Missing merge group base SHA} ;;
+            *) exit 1 ;;
+          esac
+          git merge-base --is-ancestor "$base_ref" HEAD
+          git worktree add --detach "$RUNNER_TEMP/coverage-base" "$base_ref"
+          printf 'ref=%s\n' "$base_ref" >> "$GITHUB_OUTPUT"
+
       - name: Start PostgreSQL and Redis
         run: docker compose up --detach --wait --wait-timeout 120
 
-      - name: Run solution tests
-        run: dotnet test FitnessClub.sln --configuration Release
+      - name: Run baseline tests with coverage
+        working-directory: ${{ runner.temp }}/coverage-base
+        run: >
+          dotnet test FitnessClub.sln --configuration Release
+          --collect "XPlat Code Coverage"
+          --results-directory "$RUNNER_TEMP/coverage-base-results"
+
+      - name: Run solution tests with coverage
+        run: >
+          dotnet test FitnessClub.sln --configuration Release
+          --collect "XPlat Code Coverage" --results-directory TestResults
+
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: test-coverage
+          path: TestResults/**/coverage.cobertura.xml
+          if-no-files-found: error
+
+      - name: Enforce coverage for existing and new code
+        env:
+          BASE_REF: ${{ steps.coverage-base.outputs.ref }}
+        run: >
+          python3 .github/scripts/check_coverage.py --base-ref "$BASE_REF" --head-ref HEAD
+          --base-results "$RUNNER_TEMP/coverage-base-results" --head-results TestResults

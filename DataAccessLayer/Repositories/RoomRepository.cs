@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DataAccessLayer.Repositories;
 
-public class RoomRepository : GenericRepository<Room>, IRoomRepository
+internal sealed class RoomRepository : GenericRepository<Room>, IRoomRepository
 {
     public RoomRepository(DbSet<Room> dbSet)
         : base(dbSet)

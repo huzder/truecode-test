@@ -4,7 +4,7 @@ using StackExchange.Redis;
 namespace WebApi.Tests;
 
 [TestClass]
-public static class TestDatabase
+internal static class TestDatabase
 {
     private const string DefaultServerConnectionString =
         "Host=localhost;Port=5433;Database=postgres;Username=club;Password=club";

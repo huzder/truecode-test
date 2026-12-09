@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DataAccessLayer;
 
-public class ClubDbContext : DbContext
+public sealed class ClubDbContext : DbContext
 {
     public ClubDbContext(DbContextOptions<ClubDbContext> options)
         : base(options)

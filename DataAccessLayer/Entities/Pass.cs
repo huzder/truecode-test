@@ -2,7 +2,7 @@ using Common.Database.Interfaces;
 
 namespace DataAccessLayer.Entities;
 
-public class Pass : IEntity
+public sealed class Pass : IEntity
 {
     public long Id { get; set; }
 
