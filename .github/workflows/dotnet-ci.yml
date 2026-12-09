@@ -28,5 +28,14 @@ jobs:
       - name: Start PostgreSQL and Redis
         run: docker compose up --detach --wait --wait-timeout 120
 
-      - name: Run solution tests
-        run: dotnet test FitnessClub.sln --configuration Release
+      - name: Run solution tests with coverage
+        run: >
+          dotnet test FitnessClub.sln --configuration Release
+          --collect "XPlat Code Coverage" --results-directory TestResults
+
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: test-coverage
+          path: TestResults/**/coverage.cobertura.xml
+          if-no-files-found: error

@@ -15,7 +15,7 @@ public interface IUnitOfWork : IUnitOfWorkBase
     IPassRepository Pass { get; }
 }
 
-public class UnitOfWork : UnitOfWorkBase, IUnitOfWork
+public sealed class UnitOfWork : UnitOfWorkBase, IUnitOfWork
 {
     public UnitOfWork(ClubDbContext dbContext)
         : base(dbContext)

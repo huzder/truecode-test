@@ -3,8 +3,12 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Common;
+using Common.Infrastructure.Filters;
+using Common.Infrastructure.RateLimiting;
 using DataAccessLayer;
 using DataAccessLayer.Entities;
+using DataAccessLayer.Seeding;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -12,14 +16,11 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using WebApi.Auth;
-using WebApi.Filters;
-using WebApi.Infrastructure;
-using WebApi.RateLimiting;
 
 namespace WebApi.Tests;
 
 [TestClass]
-public class InfrastructureTests
+internal sealed class InfrastructureTests
 {
     private const string Route = "/infrastructure-tests";
     private const long UserId = 100_000;
@@ -46,6 +47,24 @@ public class InfrastructureTests
         {
             await _factory.DisposeAsync();
         }
+    }
+
+    [TestMethod]
+    public async Task LoginReturnsJwtAcceptedByProtectedEndpoint()
+    {
+        using var login = await _client.PostAsJsonAsync("/auth/login", new LoginRequest
+        {
+            Email = "user001@club.test",
+            Password = DatabaseSeeder.DefaultPassword
+        });
+        login.EnsureSuccessStatusCode();
+        var response = await login.Content.ReadFromJsonAsync<LoginResponse>();
+        Assert.IsNotNull(response);
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"{Route}/limited");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", response.AccessToken);
+        using var protectedResponse = await _client.SendAsync(request);
+        Assert.AreEqual(HttpStatusCode.NoContent, protectedResponse.StatusCode);
     }
 
     [TestMethod]
@@ -163,22 +182,29 @@ public class InfrastructureTests
     }
 
     [TestMethod]
-    public async Task RateLimitUsesConfiguredRequestsPerMinute()
+    public async Task RateLimitReadsCurrentConfigurationForEachRequest()
     {
+        const string setting = "RpsLimitation:RequestsPerMinute";
         await using var configured = _factory.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration(
             (_, configuration) => configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["RpsLimitation:RequestsPerMinute"] = "1"
+                [setting] = "1"
             })));
         using var client = configured.CreateClient();
         using var first = CreateRequest(HttpMethod.Get, $"{Route}/limited", UserId + 2);
         using var second = CreateRequest(HttpMethod.Get, $"{Route}/controller/limited", UserId + 2);
+        using var third = CreateRequest(HttpMethod.Get, $"{Route}/limited", UserId + 2);
 
         using var accepted = await client.SendAsync(first);
         using var rejected = await client.SendAsync(second);
 
         Assert.AreEqual(HttpStatusCode.NoContent, accepted.StatusCode);
         Assert.AreEqual(HttpStatusCode.TooManyRequests, rejected.StatusCode);
+
+        configured.Services.GetRequiredService<IConfiguration>()[setting] = "2";
+
+        using var acceptedAfterChange = await client.SendAsync(third);
+        Assert.AreEqual(HttpStatusCode.NoContent, acceptedAfterChange.StatusCode);
     }
 
     [TestMethod]
@@ -248,7 +274,7 @@ public class InfrastructureTests
 
 [ApiController]
 [Route("infrastructure-tests")]
-public class InfrastructureTestController : ControllerBase
+public sealed class InfrastructureTestController : ControllerBase
 {
     [Authorize]
     [HttpPost("body")]
@@ -297,13 +323,13 @@ public class InfrastructureTestController : ControllerBase
 [ApiController]
 [Route("infrastructure-tests/controller")]
 [RpsLimitation]
-public class RateLimitTestController : ControllerBase
+public sealed class RateLimitTestController : ControllerBase
 {
     [HttpGet("limited")]
     public IActionResult Limited() => NoContent();
 }
 
-public class TestDomainRequest : IDomainRequest
+public sealed class TestDomainRequest : IDomainRequest
 {
     [Range(1, long.MaxValue)]
     public long UserId { get; set; }
@@ -311,20 +337,20 @@ public class TestDomainRequest : IDomainRequest
     public NestedDates? Dates { get; set; }
 }
 
-public record NestedDates(DateTimeOffset? Offset);
+public sealed record NestedDates(DateTimeOffset? Offset);
 
-public record ConstructorRequest(long UserId) : IDomainRequest
+public sealed record ConstructorRequest(long UserId) : IDomainRequest
 {
     public long UserId { get; set; } = UserId;
 }
 
-public record BoundRequest(long UserId, string At, string? Offset)
+public sealed record BoundRequest(long UserId, string At, string? Offset)
 {
     public static BoundRequest From(TestDomainRequest request) =>
         new(request.UserId, request.At.ToString("O"), request.Dates?.Offset?.ToString("O"));
 }
 
-public record TestDomainResponse(int Status, string? Failure, string Value) : IDomainResponse
+public sealed record TestDomainResponse(int Status, string? Failure, string Value) : IDomainResponse
 {
     int IDomainResponse.Code => Status;
     string? IDomainResponse.Reason => Failure;

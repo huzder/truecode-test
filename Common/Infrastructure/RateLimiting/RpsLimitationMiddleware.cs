@@ -1,13 +1,14 @@
 using System.Globalization;
+using Common.Infrastructure.Auth;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using StackExchange.Redis;
-using WebApi.Auth;
 
-namespace WebApi.RateLimiting;
+namespace Common.Infrastructure.RateLimiting;
 
-public sealed class RpsLimitationMiddleware
+internal sealed class RpsLimitationMiddleware
 {
     private const int WindowMilliseconds = 60_000;
 
@@ -32,19 +33,17 @@ public sealed class RpsLimitationMiddleware
 
     private readonly RequestDelegate _next;
     private readonly IDatabase _database;
-    private readonly IRpsLimitationOptions _options;
 
-    public RpsLimitationMiddleware(
-        RequestDelegate next,
-        IConnectionMultiplexer connection,
-        IRpsLimitationOptions options)
+    public RpsLimitationMiddleware(RequestDelegate next, IConnectionMultiplexer connection)
     {
         _next = next;
         _database = connection.GetDatabase();
-        _options = options;
     }
 
-    public async Task InvokeAsync(HttpContext context, IProblemDetailsService problemDetailsService)
+    public async Task InvokeAsync(
+        HttpContext context,
+        IRpsLimitationOptions options,
+        IProblemDetailsService problemDetailsService)
     {
         if (context.GetEndpoint()?.Metadata.GetMetadata<RpsLimitationAttribute>() is null)
         {
@@ -63,7 +62,7 @@ public sealed class RpsLimitationMiddleware
         var retryAfter = (long)await _database.ScriptEvaluateAsync(
             AcquireScript,
             [key],
-            [_options.RequestsPerMinute, WindowMilliseconds, Guid.NewGuid().ToString("N")])
+            [options.RequestsPerMinute, WindowMilliseconds, Guid.NewGuid().ToString("N")])
             .WaitAsync(context.RequestAborted);
 
         if (retryAfter == 0)

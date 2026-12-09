@@ -1,4 +1,4 @@
-namespace WebApi.Infrastructure;
+namespace Common;
 
 public interface IDomainRequest
 {

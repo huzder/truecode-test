@@ -3,11 +3,12 @@ using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
+using Common.Infrastructure.Auth;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.Mvc.ModelBinding.Metadata;
-using WebApi.Auth;
 
-namespace WebApi.Infrastructure.Binding;
+namespace Common.Infrastructure.Binding;
 
 internal static class DomainRequestBinding
 {

@@ -6,7 +6,7 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace WebApi.Auth;
 
-public class AccessTokenService
+public sealed class AccessTokenService
 {
     private readonly JwtOptions _options;
 

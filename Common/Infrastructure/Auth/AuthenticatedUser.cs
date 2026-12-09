@@ -1,9 +1,9 @@
 using System.Globalization;
 using System.Security.Claims;
 
-namespace WebApi.Auth;
+namespace Common.Infrastructure.Auth;
 
-internal static class AuthenticatedUser
+public static class AuthenticatedUser
 {
     public static bool TryGetId(ClaimsPrincipal principal, out long userId)
     {

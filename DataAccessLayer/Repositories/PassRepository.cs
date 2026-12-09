@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DataAccessLayer.Repositories;
 
-public class PassRepository : GenericRepository<Pass>, IPassRepository
+internal sealed class PassRepository : GenericRepository<Pass>, IPassRepository
 {
     public PassRepository(DbSet<Pass> dbSet)
         : base(dbSet)

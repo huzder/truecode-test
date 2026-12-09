@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 
-namespace WebApi.Infrastructure.Binding;
+namespace Common.Infrastructure.Binding;
 
 internal sealed class UtcDateModelBinderProvider : IModelBinderProvider
 {

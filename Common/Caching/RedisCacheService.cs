@@ -3,14 +3,14 @@ using StackExchange.Redis;
 
 namespace Common.Caching;
 
-public class RedisCacheService : ICacheService
+internal sealed class RedisCacheService : ICacheService
 {
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
 
     private readonly IConnectionMultiplexer _connection;
     private readonly TimeSpan _defaultTtl;
 
-    public RedisCacheService(IConnectionMultiplexer connection, TimeSpan defaultTtl)
+    internal RedisCacheService(IConnectionMultiplexer connection, TimeSpan defaultTtl)
     {
         _connection = connection;
         _defaultTtl = defaultTtl;

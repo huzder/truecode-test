@@ -46,6 +46,15 @@ dotnet test
 Тестам нужны запущенные Postgres и Redis из `docker compose`. База для прогона создаётся
 отдельная и удаляется после.
 
+Для прогона с покрытием используйте:
+
+```sh
+dotnet test FitnessClub.sln --configuration Release --collect "XPlat Code Coverage" --results-directory TestResults
+```
+
+Отчёт Cobertura сохраняется в `TestResults/<идентификатор прогона>/coverage.cobertura.xml`.
+В GitHub Actions он доступен как артефакт `test-coverage`.
+
 ## Учётные данные
 
 Пароль у всех пользователей — `Password123!`.

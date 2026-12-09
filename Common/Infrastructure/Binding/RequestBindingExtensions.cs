@@ -1,8 +1,10 @@
+using Common.Infrastructure.Binding;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding.Binders;
-using WebApi.Infrastructure.Binding;
+using Microsoft.Extensions.DependencyInjection;
 
-namespace WebApi.Infrastructure;
+namespace Common.Infrastructure;
 
 public static class RequestBindingExtensions
 {

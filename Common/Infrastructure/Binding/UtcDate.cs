@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace WebApi.Infrastructure.Binding;
+namespace Common.Infrastructure.Binding;
 
 internal static class UtcDate
 {

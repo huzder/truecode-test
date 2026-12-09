@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DataAccessLayer.Repositories;
 
-public class ClassRepository : GenericRepository<Class>, IClassRepository
+internal sealed class ClassRepository : GenericRepository<Class>, IClassRepository
 {
     public ClassRepository(DbSet<Class> dbSet)
         : base(dbSet)

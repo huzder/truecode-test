@@ -8,7 +8,7 @@ public class GenericRepository<TEntity> : IGenericRepository<TEntity>
 {
     protected readonly DbSet<TEntity> _dbSet;
 
-    public GenericRepository(DbSet<TEntity> dbSet)
+    protected internal GenericRepository(DbSet<TEntity> dbSet)
     {
         _dbSet = dbSet ?? throw new ArgumentNullException(nameof(dbSet));
     }

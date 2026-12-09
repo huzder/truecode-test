@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace WebApi.Infrastructure.Binding;
+namespace Common.Infrastructure.Binding;
 
 internal sealed class UtcDateTimeJsonConverter : JsonConverter<DateTime>
 {

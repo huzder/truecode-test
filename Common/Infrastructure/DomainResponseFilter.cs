@@ -1,10 +1,11 @@
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
 
-namespace WebApi.Infrastructure;
+namespace Common.Infrastructure;
 
-public sealed class DomainResponseFilter(ProblemDetailsFactory problemDetailsFactory) : IResultFilter
+internal sealed class DomainResponseFilter(ProblemDetailsFactory problemDetailsFactory) : IResultFilter
 {
     public void OnResultExecuting(ResultExecutingContext context)
     {

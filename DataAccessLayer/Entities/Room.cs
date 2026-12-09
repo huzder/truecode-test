@@ -2,7 +2,7 @@ using Common.Database.Interfaces;
 
 namespace DataAccessLayer.Entities;
 
-public class Room : IEntity
+public sealed class Room : IEntity
 {
     public long Id { get; set; }
 

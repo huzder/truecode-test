@@ -2,7 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace WebApi.Auth;
 
-public class LoginRequest
+public sealed class LoginRequest
 {
     [Required]
     public string Email { get; set; } = null!;

@@ -1,5 +1,9 @@
 using System.Text;
 using Common.Caching;
+using Common.Infrastructure;
+using Common.Infrastructure.Auth;
+using Common.Infrastructure.Filters;
+using Common.Infrastructure.RateLimiting;
 using DataAccessLayer;
 using DataAccessLayer.Entities;
 using DataAccessLayer.Seeding;
@@ -10,9 +14,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using StackExchange.Redis;
 using WebApi.Auth;
-using WebApi.Infrastructure;
 using WebApi.Middleware;
-using WebApi.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -22,7 +24,8 @@ builder.Host.UseDefaultServiceProvider(options =>
     options.ValidateOnBuild = true;
 });
 
-builder.Services.AddControllers(options => options.Filters.Add<DomainResponseFilter>())
+builder.Services.AddControllers()
+    .AddDomainResponseHandling()
     .AddRequestBinding();
 builder.Services.AddRpsLimitation();
 builder.Services.AddSingleton(TimeProvider.System);
@@ -39,8 +42,7 @@ builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 builder.Services.AddSingleton<IConnectionMultiplexer>(_ =>
     ConnectionMultiplexer.Connect(builder.Configuration.GetConnectionString("Redis")!));
 
-builder.Services.AddSingleton<ICacheService>(provider =>
-    new RedisCacheService(provider.GetRequiredService<IConnectionMultiplexer>(), TimeSpan.FromMinutes(5)));
+builder.Services.AddRedisCache(TimeSpan.FromMinutes(5));
 
 builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
 
@@ -53,6 +55,27 @@ builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var httpContext = context.HttpContext;
+                if (httpContext.GetEndpoint()?.Metadata.GetMetadata<OnlyActivePassAllowedAttribute>() is null
+                    || context.Principal is not { } user
+                    || !AuthenticatedUser.TryGetId(user, out var userId))
+                {
+                    return;
+                }
+
+                var services = httpContext.RequestServices;
+                var timeProvider = services.GetRequiredService<TimeProvider>();
+                var today = DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime);
+                var passes = services.GetRequiredService<IUnitOfWork>().Pass;
+                var pass = await passes.GetByUserAsync(userId, httpContext.RequestAborted);
+                httpContext.SetHasActivePass(pass is not null && pass.ValidUntil >= today);
+            }
+        };
+
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
@@ -76,7 +99,7 @@ app.UseSwagger();
 app.UseSwaggerUI();
 
 app.UseAuthentication();
-app.UseMiddleware<RpsLimitationMiddleware>();
+app.UseRpsLimitation();
 app.UseAuthorization();
 
 app.MapControllers();
@@ -94,4 +117,4 @@ using (var scope = app.Services.CreateScope())
 
 app.Run();
 
-public partial class Program;
+internal sealed partial class Program;

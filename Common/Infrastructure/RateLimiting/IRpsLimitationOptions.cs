@@ -1,4 +1,4 @@
-namespace WebApi.RateLimiting;
+namespace Common.Infrastructure.RateLimiting;
 
 public interface IRpsLimitationOptions
 {
