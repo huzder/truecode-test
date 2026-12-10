@@ -39,6 +39,40 @@ dotnet test
 Тестам нужны запущенные Postgres и Redis из `docker compose`. База для прогона создаётся
 отдельная и удаляется после.
 
+## Спецификации как submodule
+
+Папка `specifications/` подключена из репозитория
+`https://github.com/huzder/truecode-test-specs.git`. После клонирования проекта подтяните
+её так:
+
+```sh
+git clone --recurse-submodules https://github.com/huzder/truecode-test.git
+```
+
+Для уже существующего clone:
+
+```sh
+git submodule update --init --recursive
+sh .github/scripts/configure-submodules.sh
+```
+
+После настройки обычные `git fetch`, `git pull`, `git checkout` и `git merge` рекурсивно
+обновляют submodule. Если репозиторий уже был клонирован раньше, достаточно один раз выполнить
+скрипт настройки выше.
+
+Файлы внутри `specifications/` можно редактировать непосредственно. Изменения принадлежат
+репозиторию `truecode-test-specs`: создайте там ветку и PR, затем обновите указатель submodule
+в основном репозитории:
+
+```sh
+git -C specifications switch -c specs/<name>
+git -C specifications add .
+git -C specifications commit -m "docs: update acceptance specifications"
+git -C specifications push -u origin specs/<name>
+git add specifications
+git commit -m "chore: update specifications submodule"
+```
+
 Для прогона с покрытием используйте:
 
 ```sh

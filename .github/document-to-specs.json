@@ -1,0 +1,12 @@
+{
+  "sourceRepository": "huzder/truecode-test-specs",
+  "sourceRef": "main",
+  "bridgeContract": "document-to-specs/v1",
+  "requiredOutputs": [
+    "specifications",
+    "acceptance-cases.json",
+    "postman/fitness-club.acceptance.collection.json"
+  ],
+  "generatedPullRequestLabel": "generated-acceptance",
+  "dependencyMarker": "<!-- generated-acceptance-pr-for: {main_pr} -->"
+}

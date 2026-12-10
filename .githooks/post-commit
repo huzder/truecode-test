@@ -1,5 +1,0 @@
-#!/bin/bash
-set -euo pipefail
-
-root=$(git rev-parse --show-toplevel)
-python3 "$root/.githooks/acceptance.py" after-commit 
