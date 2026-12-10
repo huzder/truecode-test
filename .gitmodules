@@ -1,0 +1,4 @@
+[submodule "specifications"]
+	path = specifications
+	url = https://github.com/huzder/truecode-test-specs.git
+	branch = main

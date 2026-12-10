@@ -1,0 +1,25 @@
+name: Generated acceptance dependency
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  pull-requests: read
+  contents: read
+
+jobs:
+  generated-pr-merged:
+    name: generated-acceptance-pr-merged
+    if: ${{ !startsWith(github.event.pull_request.head.ref, 'generated/acceptance-') }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require merged generated PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          generated=$(gh pr list --repo "$REPOSITORY" --state all --search "head:generated/acceptance-${PR_NUMBER}" --json number,state,mergedAt --jq 'map(select(.mergedAt != null)) | first.number // empty')
+          test -n "$generated" || { echo "generated acceptance PR for #$PR_NUMBER has not been merged"; exit 1; }
+          echo "generated acceptance PR #$generated is merged"

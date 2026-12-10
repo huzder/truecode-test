@@ -1,0 +1,73 @@
+name: Generate acceptance PR
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  generate:
+    if: github.event.pull_request.head.repo.full_name == github.repository && !startsWith(github.event.pull_request.head.ref, 'generated/acceptance-')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Read specification repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git clone --depth 1 --branch main "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository_owner }}/truecode-test-specs.git" "$RUNNER_TEMP/truecode-test-specs"
+
+      - name: Run document-to-specs plugin bridge
+        env:
+          BRIDGE_URL: ${{ secrets.DOCUMENT_TO_SPECS_BRIDGE_URL }}
+          BRIDGE_TOKEN: ${{ secrets.DOCUMENT_TO_SPECS_BRIDGE_TOKEN }}
+          MAIN_PR: ${{ github.event.pull_request.number }}
+          SOURCE_DIR: ${{ runner.temp }}/truecode-test-specs
+          OUTPUT_DIR: ${{ github.workspace }}/generated
+        run: |
+          test -n "$BRIDGE_URL" || { echo 'DOCUMENT_TO_SPECS_BRIDGE_URL is not configured'; exit 1; }
+          mkdir -p "$OUTPUT_DIR"
+          curl --fail-with-body --retry 2 --request POST "$BRIDGE_URL" \
+            --header "Authorization: Bearer $BRIDGE_TOKEN" \
+            --header 'Content-Type: application/json' \
+            --data-binary @- <<JSON
+          {"contract":"document-to-specs/v1","pullRequest":${MAIN_PR},"sourceRepository":"${{ github.repository_owner }}/truecode-test-specs","sourceRef":"main","sourceDirectory":"${SOURCE_DIR}","outputDirectory":"${OUTPUT_DIR}","outputFiles":["specifications","acceptance-cases.json"]}
+          JSON
+
+      - name: Generate Postman collection
+        run: |
+          python3 .github/scripts/generate_postman_collection.py generated/acceptance-cases.json generated/postman/fitness-club.acceptance.collection.json
+
+      - name: Create or update dependent PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAIN_PR: ${{ github.event.pull_request.number }}
+          HEAD_BRANCH: generated/acceptance-${{ github.event.pull_request.number }}
+        run: |
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git fetch origin main
+          git fetch origin "refs/heads/${HEAD_BRANCH}:refs/remotes/origin/${HEAD_BRANCH}" || true
+          git switch --create "$HEAD_BRANCH" "origin/main" || git switch "$HEAD_BRANCH"
+          rm -rf specifications acceptance-cases.json postman
+          cp -R generated/specifications specifications
+          cp generated/acceptance-cases.json acceptance-cases.json
+          cp -R generated/postman postman
+          git add specifications acceptance-cases.json postman
+          git commit -m "chore: regenerate acceptance specifications and Postman collection" || true
+          git push --force-with-lease origin "$HEAD_BRANCH"
+          body="<!-- generated-acceptance-pr-for: ${MAIN_PR} -->
+
+          Generated from PR #${MAIN_PR} by document-to-specs. Merge this PR manually after review; the source PR is blocked until this PR is merged."
+          existing=$(gh pr list --head "$HEAD_BRANCH" --json number --jq '.[0].number')
+          if [ -n "$existing" ]; then
+            gh pr edit "$existing" --body "$body" --add-label generated-acceptance
+          else
+            gh pr create --base main --head "$HEAD_BRANCH" --title "chore: generated acceptance artifacts for #${MAIN_PR}" --body "$body" --label generated-acceptance
+          fi

@@ -1,0 +1,35 @@
+name: Postman acceptance collection
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  postman-acceptance:
+    if: startsWith(github.event.pull_request.head.ref, 'generated/acceptance-')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Start dependencies
+        run: docker compose up --detach --wait --wait-timeout 120
+
+      - name: Start API
+        run: |
+          dotnet run --project WebApi > "$RUNNER_TEMP/fitness-club-api.log" 2>&1 &
+          for attempt in $(seq 1 60); do
+            curl --fail --silent http://localhost:5080/health && exit 0
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/fitness-club-api.log"
+          exit 1
+
+      - name: Run every generated acceptance case
+        run: npx --yes newman@6 run postman/fitness-club.acceptance.collection.json --bail
