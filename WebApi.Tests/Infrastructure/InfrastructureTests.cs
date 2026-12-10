@@ -4,10 +4,10 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using Common;
 using Common.Caching;
 using Common.Infrastructure.Auth;
-using Common.Infrastructure.Filters;
 using Common.Infrastructure.RateLimiting;
 using DataAccessLayer;
 using DataAccessLayer.Entities;
@@ -15,10 +15,12 @@ using DataAccessLayer.Seeding;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Formatters;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using WebApi.Auth;
+using WebApi.Filters;
 
 namespace WebApi.Tests;
 
@@ -134,12 +136,84 @@ internal sealed class InfrastructureTests
     }
 
     [TestMethod]
+    [DataRow("user", true, false)]
+    [DataRow("admin", false, true)]
+    public async Task BodyAndQueryUseTheSameTrustedServerContext(string role, bool suppliedAdmin, bool actualAdmin)
+    {
+        using var request = CreateRequest(HttpMethod.Post,
+            $"{Route}/context?userId=999&isAdmin={suppliedAdmin}&requestDateTime=not-a-date", UserId, role: role);
+        request.Content = JsonContent.Create(new { userId = 999, isAdmin = suppliedAdmin, requestDateTime = "not-a-date" });
+
+        using var response = await _client.SendAsync(request);
+        response.EnsureSuccessStatusCode();
+        var actual = await response.Content.ReadFromJsonAsync<BoundServerContext[]>();
+        var expected = new BoundServerContext(UserId, actualAdmin, RequestTime.UtcDateTime);
+        CollectionAssert.AreEqual(new[] { expected, expected }, actual);
+    }
+
+    [TestMethod]
+    [DataRow("object", true)]
+    [DataRow("object", false)]
+    [DataRow("custom-object", true)]
+    [DataRow("json", true)]
+    [DataRow("custom-json", true)]
+    public async Task TimeZoneAdjustsNestedResultsAfterRequestDatesBecomeUtc(string format, bool localize)
+    {
+        using var request = CreateRequest(HttpMethod.Post, $"{Route}/zone/{format}", UserId);
+        if (localize)
+            request.Headers.Add("Time-Zone", "America/New_York");
+        request.Headers.AcceptLanguage.ParseAdd("ru-RU");
+        request.Content = JsonContent.Create(new
+        {
+            at = "2026-07-10T10:11:12.1234567+03:00",
+            dates = new { offset = "2026-01-10T07:11:12" },
+            atKeys = new Dictionary<string, string> { ["2026-07-10T10:11:12.1234567+03:00"] = "summer" },
+            offsetKeys = new Dictionary<string, string> { ["2026-01-10T07:11:12-02:00"] = "winter" }
+        });
+
+        using var response = await _client.SendAsync(request);
+        response.EnsureSuccessStatusCode();
+        Assert.IsTrue(response.Headers.Vary.Contains("Time-Zone"));
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.AreEqual("2026-07-10T07:11:12.1234567Z", result.GetProperty("utcInAction").GetString());
+        var at = localize ? "2026-07-10T03:11:12.1234567-04:00" : "2026-07-10T07:11:12.1234567Z";
+        var offset = localize ? "2026-01-10T02:11:12-05:00" : "2026-01-10T07:11:12+00:00";
+        var offsetKey = localize ? "2026-01-10T04:11:12.0000000-05:00" : "2026-01-10T09:11:12.0000000+00:00";
+        Assert.AreEqual(at, result.GetProperty("at").GetString());
+        Assert.AreEqual(offset, result.GetProperty("dates")[0].GetProperty("offset").GetString());
+        Assert.AreEqual("2026-07-10", result.GetProperty("day").GetString());
+        Assert.AreEqual("summer", result.GetProperty("atKeys").GetProperty(at).GetString());
+        Assert.AreEqual("winter", result.GetProperty("offsetKeys").GetProperty(offsetKey).GetString());
+    }
+
+    [TestMethod]
+    [DataRow("unknown/time_zone", null)]
+    [DataRow("Europe/Moscow", "America/New_York")]
+    public async Task InvalidOrRepeatedTimeZoneHeaderReturnsBadRequest(string header, string? secondHeader)
+    {
+        using var request = CreateRequest(HttpMethod.Get, $"{Route}/query", UserId);
+        request.Headers.TryAddWithoutValidation("Time-Zone", header);
+        if (secondHeader is not null)
+            request.Headers.TryAddWithoutValidation("Time-Zone", secondHeader);
+
+        using var response = await _client.SendAsync(request);
+        Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
+        using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.AreEqual("Invalid Time-Zone header", problem.RootElement.GetProperty("title").GetString());
+    }
+
+    [TestMethod]
     public async Task InvalidJsonDateAndDateOnlyWithTimeReturnBadRequest()
     {
         using var request = CreateRequest(HttpMethod.Post, $"{Route}/body", UserId);
         request.Content = JsonContent.Create(new { at = "03/02/2026 04:05:06" });
         using var body = await _client.SendAsync(request);
         Assert.AreEqual(HttpStatusCode.BadRequest, body.StatusCode);
+
+        using var numericRequest = CreateRequest(HttpMethod.Post, $"{Route}/body", UserId);
+        numericRequest.Content = JsonContent.Create(new { at = 123 });
+        using var numericResponse = await _client.SendAsync(numericRequest);
+        Assert.AreEqual(HttpStatusCode.BadRequest, numericResponse.StatusCode);
 
         using var query = await GetAsync($"{Route}/day?day=2026-02-03T04:05:06Z", UserId);
         Assert.AreEqual(HttpStatusCode.BadRequest, query.StatusCode);
@@ -192,6 +266,16 @@ internal sealed class InfrastructureTests
     }
 
     [TestMethod]
+    public async Task RateLimitFilterStillRequiresAnIdentityForEndpointsAllowingAnonymous()
+    {
+        using var anonymous = await _client.GetAsync($"{Route}/limited-anonymous");
+        Assert.AreEqual(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+
+        using var invalidId = await GetAsync($"{Route}/limited-anonymous", 0);
+        Assert.AreEqual(HttpStatusCode.Unauthorized, invalidId.StatusCode);
+    }
+
+    [TestMethod]
     public async Task RateLimitReadsCurrentConfigurationForEachRequest()
     {
         const string setting = "RpsLimitation:RequestsPerMinute";
@@ -235,21 +319,10 @@ internal sealed class InfrastructureTests
     }
 
     [TestMethod]
-    public void ActivePassRequiresTrueBooleanFromCurrentRequest()
+    public async Task ActivePassFilterRejectsAuthenticatedUserWithoutPass()
     {
-        var context = new DefaultHttpContext();
-        Assert.IsFalse(context.HasActivePass());
-
-        context.SetHasActivePass(false);
-        Assert.IsFalse(context.HasActivePass());
-
-        context.SetHasActivePass(true);
-        Assert.IsTrue(context.HasActivePass());
-        Assert.IsFalse(new DefaultHttpContext().HasActivePass());
-
-        var key = context.Items.Keys.Single();
-        context.Items[key] = "true";
-        Assert.IsFalse(context.HasActivePass());
+        using var response = await GetAsync($"{Route}/pass", UserId + 10);
+        await AssertConflictAsync(response, "pass-expired");
     }
 
     [TestMethod]
@@ -323,10 +396,11 @@ internal sealed class InfrastructureTests
         return await _client.SendAsync(request);
     }
 
-    private static HttpRequestMessage CreateRequest(HttpMethod method, string path, long userId, string? email = null)
+    private static HttpRequestMessage CreateRequest(HttpMethod method, string path, long userId, string? email = null,
+        string role = "user")
     {
         var tokens = _factory.Services.GetRequiredService<AccessTokenService>();
-        var user = new User { Id = userId, Email = email ?? $"{userId}@club.test", Role = "user" };
+        var user = new User { Id = userId, Email = email ?? $"{userId}@club.test", Role = role };
         var request = new HttpRequestMessage(method, path);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokens.Create(user).AccessToken);
         return request;
@@ -362,6 +436,42 @@ public sealed class InfrastructureTestController : ControllerBase
     [HttpGet("record")]
     public long RecordQuery([FromQuery] ConstructorRequest request) => request.UserId;
 
+    [Authorize]
+    [HttpPost("context")]
+    public BoundServerContext[] RequestContext([FromBody] ContextRequest body, [FromQuery] ContextRequest query) =>
+        [new(body.UserId, body.IsAdmin, body.RequestDateTime), new(query.UserId, query.IsAdmin, query.RequestDateTime)];
+
+    [Authorize]
+    [HttpPost("zone/{format}")]
+    public IActionResult Zone([FromRoute] string format, [FromBody] TestDomainRequest request)
+    {
+        var payload = new
+        {
+            utcInAction = request.At.ToString("O"),
+            request.At,
+            dates = new[] { request.Dates },
+            request.AtKeys,
+            request.OffsetKeys,
+            day = DateOnly.FromDateTime(request.At)
+        };
+        return format switch
+        {
+            "json" => new JsonResult(payload),
+            "custom-json" => new JsonResult(payload, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+            "custom-object" => new ObjectResult(payload)
+            {
+                Formatters =
+                {
+                    new SystemTextJsonOutputFormatter(new JsonSerializerOptions(JsonSerializerDefaults.Web)
+                    {
+                        TypeInfoResolver = new DefaultJsonTypeInfoResolver()
+                    })
+                }
+            },
+            _ => Ok(payload)
+        };
+    }
+
     [HttpGet("date/{date}")]
     public string RouteDate(DateTime date) => date.ToString("O");
 
@@ -380,6 +490,11 @@ public sealed class InfrastructureTestController : ControllerBase
     [HttpGet("limited")]
     [RpsLimitation]
     public IActionResult Limited() => NoContent();
+
+    [HttpGet("limited-anonymous")]
+    [RpsLimitation]
+    [AllowAnonymous]
+    public IActionResult LimitedAnonymous() => NoContent();
 
     [HttpGet("pass")]
     [OnlyActivePassAllowed]
@@ -401,9 +516,15 @@ public sealed class TestDomainRequest : IDomainRequest
     public long UserId { get; set; }
     public DateTime At { get; set; }
     public NestedDates? Dates { get; set; }
+    public Dictionary<DateTime, string>? AtKeys { get; set; }
+    public Dictionary<DateTimeOffset, string>? OffsetKeys { get; set; }
 }
 
 public sealed record NestedDates(DateTimeOffset? Offset);
+
+public sealed class ContextRequest : DomainRequestBase;
+
+public sealed record BoundServerContext(long UserId, bool IsAdmin, DateTime RequestDateTime);
 
 public sealed record ConstructorRequest(long UserId) : IDomainRequest
 {

@@ -14,7 +14,7 @@ internal sealed class ClassRepository : GenericRepository<Class>, IClassReposito
     public async Task<Class?> GetWithEnrollmentsAsync(long id, CancellationToken ct = default)
     {
         return await _dbSet
-            .Include(x => x.Enrollments)
+            .Include(x => x.Enrollments.Where(e => e.Status == "active" || e.Status == "cancelled"))
             .FirstOrDefaultAsync(x => x.Id == id, ct);
     }
 }

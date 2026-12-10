@@ -59,16 +59,16 @@ flowchart TD
 
 ## Основной процесс
 
-Блокировка ключа сериализует повторы. Блокировка занятия защищает последнее место, блокировка абонемента защищает последнее посещение даже при записи на разные занятия. Любой отказ после открытия транзакции откатывает её.
+Один SQL-запрос читает исходное состояние, применяет правила и возвращает данные для ответа. При конфликте конкурентной записи повторяется транзакция `SERIALIZABLE` с тем же моментом запроса в UTC.
 
 ```mermaid
 flowchart TD
-    Request["EnrollmentCreateRequest"] --> Claim["Booking · открыть транзакцию PostgreSQL<br/>Сериализовать по текущему UserId, операции и полному ключу"]
-    Claim --> Replay{"У этого ключа есть сохранённый ответ?"}
+    Request["EnrollmentCreateRequest"] --> Load["Redis · получить сохранённый ответ или зарезервировать ключ"]
+    Load --> Replay{"Для UserId, операции и полного ключа<br/>есть сохранённый ответ?"}
     Replay -->|Да| SameBody{"Совпадают classId и seats?"}
-    SameBody -->|Да| Original["Завершить транзакцию без изменений<br/>и вернуть сохранённый снимок успешного ответа"]
-    SameBody -->|Нет| KeyConflict["Booking · вернуть idempotency-key-conflict<br/>Решение черновика"]
-    Replay -->|Нет| LoadClass["Блокировать строку занятия по classId,<br/>включая отменённые клубом занятия"]
+    SameBody -->|Да| Original["Использовать данные исходной брони<br/>без повторного списания"]
+    SameBody -->|Нет| Conflict["EnrollmentCreateResponse.Conflict<br/>idempotency-key-conflict для другого тела"]
+    Replay -->|Нет| LoadClass["Взять занятие по classId из снимка,<br/>включая отменённые клубом занятия"]
     LoadClass --> Found{"Занятие найдено?"}
     Found -->|Нет| NotFound["EnrollmentCreateResponse.NotFound"]
     Found -->|Да| ClassRules
@@ -78,8 +78,8 @@ flowchart TD
         ClassRules --> ClassDecision{"Есть причина отказа?"}
     end
 
-    ClassDecision -->|Первая причина| Abort
-    ClassDecision -->|Нет| LoadPass["Блокировать абонемент владельца"]
+    ClassDecision -->|Первая причина| Rejected
+    ClassDecision -->|Нет| LoadPass["Взять текущий остаток абонемента владельца"]
     LoadPass --> PassRules
 
     subgraph PassAggregate["Агрегат Pass"]
@@ -87,13 +87,13 @@ flowchart TD
         PassRules --> PassDecision{"Есть причина отказа?"}
     end
 
-    PassDecision -->|Первая причина| Abort
-    KeyConflict --> Abort["Booking · завершить транзакцию без записи"]
-    Abort --> Conflict["EnrollmentCreateResponse.Conflict"]
-    PassDecision -->|Нет| Save["ClassBooking создаёт отдельную активную бронь<br/>Pass списывает seats посещений<br/>Сохранить снимок успешного ответа и доставки outbox для подписчиков"]
+    PassDecision -->|Первая причина| Rejected["EnrollmentCreateResponse.Conflict<br/>Запрос оставляет места и остаток прежними"]
+    PassDecision -->|Нет| Debit["Списать посещения через UPDATE RETURNING"]
+    Debit --> Save["Создать бронь через INSERT RETURNING"]
     Save --> Commit["Зафиксировать транзакцию"]
-    Commit --> Success["EnrollmentCreateResponse.Success"]
     Original --> Success
+    Commit --> Store["Сохранить ответ в Redis"]
+    Store --> Success["EnrollmentCreateResponse.Success"]
 ```
 
 [Спецификация](./README.md) · [Архитектурный черновик](../../architecture-draft.md)

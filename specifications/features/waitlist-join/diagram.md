@@ -54,35 +54,35 @@ flowchart TD
 
 ## Основной процесс
 
-Постановка и перевод из листа ожидания в бронь используют одну блокировку занятия в PostgreSQL. Команда, получившая её второй, проверяет состояние после коммита первой. По решению черновика повтор с тем же ключом и телом возвращает исходный `WaitlistJoinResponse.Success`. Повтор с другим `ClassId` или `Seats` возвращает `WaitlistJoinResponse.Conflict` с причиной `idempotency-key-conflict`.
+Постановка выполняется одним SQL-запросом с CTE в транзакции `SERIALIZABLE`. Позиция вычисляется через `ROW_NUMBER()` среди записей `queued` в `enrollments`, включая строку из `INSERT ... RETURNING`. При конфликте конкурентной записи команда повторяет транзакцию на свежем снимке. Повтор с тем же ключом и телом возвращает исходный `WaitlistJoinResponse.Success`. Повтор с другим `ClassId` или `Seats` возвращает `WaitlistJoinResponse.Conflict` с причиной `idempotency-key-conflict`.
 
 ```mermaid
 flowchart TD
-    Request["WaitlistJoinRequest"] --> KeyLock["Booking · открыть транзакцию PostgreSQL<br/>Сериализовать по UserId текущего клиента, операции и ключу"]
-    KeyLock --> Existing{"Найден сохранённый ответ для ключа?"}
+    Request["WaitlistJoinRequest"] --> Read["Redis · получить сохранённый ответ или зарезервировать ключ"]
+    Read --> Existing{"Найден сохранённый ответ для ключа?"}
     Existing -->|Да| SameBody{"Совпадают classId и seats?"}
-    SameBody -->|Да| Replay["Прочитать сохранённый результат с исходной позицией<br/>Завершить транзакцию без записи"]
+    SameBody -->|Да| Replay["Прочитать сохранённый результат с исходной позицией"]
     SameBody -->|Нет| KeyConflict["Booking · вернуть idempotency-key-conflict (черновик)"]
-    Existing -->|Нет| ClassLock["Найти и блокировать занятие с учётом отменённых<br/>Прочитать актуальные брони и ожидающие записи"]
-    ClassLock --> Found{"Занятие существует?"}
+    Existing -->|Нет| ReadClass["Прочитать занятие с учётом отменённых"]
+    ReadClass --> Found{"Занятие существует?"}
     Found -->|Нет| NotFound["WaitlistJoinResponse.NotFound"]
 
     subgraph Aggregate["Агрегат ClassBooking"]
         Cancelled{"Клуб отменил занятие?"} -->|Да · class-cancelled| Rejected["Вернуть причину отказа"]
         Cancelled -->|Нет| Started{"Текущий момент UTC достиг startsAt?"}
         Started -->|Да · class-started| Rejected
-        Started -->|Нет| Waiting{"Есть запись клиента в состоянии waiting?"}
+        Started -->|Нет| Waiting{"Есть запись клиента в состоянии queued?"}
         Waiting -->|Да · already-waiting| Rejected
         Waiting -->|Нет| EnoughSeats{"Хватает мест на весь запрос?<br/>Занятость считается по активным броням"}
         EnoughSeats -->|Да · seats-available| Rejected
-        EnoughSeats -->|Нет| Join["Создать запись waiting<br/>Вычислить position от 1 среди ожидающих по CreatedAt и Id"]
+        EnoughSeats -->|Нет| Join["Вставить запись queued в enrollments<br/>Вычислить ROW_NUMBER по CreatedAt и Id"]
     end
 
     Found -->|Да| Cancelled
     Rejected --> Abort["Booking · завершить транзакцию без записи"]
     KeyConflict --> Abort
     Abort --> Conflict["WaitlistJoinResponse.Conflict"]
-    Join --> Save["Сохранить запись, ответ повтора и outbox для подписчиков<br/>Зафиксировать транзакцию"]
+    Join --> Save["Зафиксировать запись в PostgreSQL<br/>Сохранить ответ в Redis"]
     Save --> Success["WaitlistJoinResponse.Success"]
     Replay --> Success
 ```

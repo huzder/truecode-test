@@ -40,28 +40,26 @@ flowchart TD
 
 ## Основной процесс
 
-Выход и перевод в бронь используют одну блокировку занятия в PostgreSQL. Если первым зафиксирован выход, распределение пропускает запись. Если первым зафиксирован перевод, черновик возвращает `WaitlistCancelResponse.Conflict` с причиной `waitlist-already-promoted` и сохраняет созданную бронь.
+Выход выполняется в транзакции `SERIALIZABLE`. При конфликте с переводом в бронь команда повторяет транзакцию на свежем снимке. Если первым зафиксирован выход, распределение пропускает запись. Если первым зафиксирован перевод, выход возвращает `WaitlistCancelResponse.Conflict` с причиной `waitlist-already-promoted`.
 
 ```mermaid
 flowchart TD
-    Request["WaitlistCancelRequest"] --> Lookup["Найти ClassId записи по id и UserId текущего клиента"]
+    Request["WaitlistCancelRequest"] --> Lookup["Booking · открыть транзакцию SERIALIZABLE<br/>Прочитать запись по id и UserId текущего клиента"]
     Lookup --> Found{"Найдена запись этого клиента?"}
     Found -->|Нет| NotFound["WaitlistCancelResponse.NotFound"]
-    Found -->|Да| ClassLock["Booking · открыть транзакцию PostgreSQL<br/>Блокировать занятие, включая отменённое клубом<br/>Перечитать запись и проверить владельца"]
-    ClassLock --> Owned{"Запись по-прежнему принадлежит клиенту?"}
-    Owned -->|Нет| NotFound
 
     subgraph Aggregate["Агрегат ClassBooking"]
-        State{"Статус записи?"} -->|cancelled| AlreadyCancelled["Вернуть исходный результат"]
-        State -->|promoted| Rejected["Вернуть waitlist-already-promoted (черновик)"]
-        State -->|waiting| Cancel["Пометить запись cancelled<br/>Позиции вычисляются среди оставшихся waiting"]
+        State{"Статус записи?"} -->|queue-cancelled| AlreadyCancelled["Вернуть исходный результат"]
+        State -->|queue-promoted| Rejected["Вернуть waitlist-already-promoted (черновик)"]
+        State -->|queued| Cancel["Пометить запись queue-cancelled<br/>Позиции вычисляются среди оставшихся queued"]
     end
 
-    Owned -->|Да| State
+    Found -->|Да| State
     AlreadyCancelled --> Replay["Завершить транзакцию без записи"]
     Rejected --> Abort["Booking · завершить транзакцию без записи"]
     Abort --> Conflict["WaitlistCancelResponse.Conflict"]
-    Cancel --> Save["Сохранить запись и outbox для подписчиков<br/>Зафиксировать транзакцию"]
+    Cancel --> Allocate["Перераспределить уже свободные места<br/>среди оставшихся queued"]
+    Allocate --> Save["Зафиксировать выход, новые брони и списания"]
     Save --> Success["WaitlistCancelResponse.Success"]
     Replay --> Success
 ```
