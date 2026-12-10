@@ -3,3 +3,4 @@
 	url = https://github.com/huzder/truecode-test-specs.git
 	branch = main
 	update = checkout
+	fetchRecurseSubmodules = true

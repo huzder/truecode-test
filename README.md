@@ -53,7 +53,12 @@ git clone --recurse-submodules https://github.com/huzder/truecode-test.git
 
 ```sh
 git submodule update --init --recursive
+sh .github/scripts/configure-submodules.sh
 ```
+
+После настройки обычные `git fetch`, `git pull`, `git checkout` и `git merge` рекурсивно
+обновляют submodule. Если репозиторий уже был клонирован раньше, достаточно один раз выполнить
+скрипт настройки выше.
 
 Файлы внутри `specifications/` можно редактировать непосредственно. Изменения принадлежат
 репозиторию `truecode-test-specs`: создайте там ветку и PR, затем обновите указатель submodule
