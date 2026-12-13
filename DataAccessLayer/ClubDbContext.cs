@@ -18,6 +18,8 @@ public class ClubDbContext : DbContext
 
     public DbSet<Enrollment> Enrollments => Set<Enrollment>();
 
+    public DbSet<BookingReceipt> BookingReceipts => Set<BookingReceipt>();
+
     public DbSet<Pass> Passes => Set<Pass>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

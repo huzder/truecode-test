@@ -11,6 +11,8 @@ using Microsoft.IdentityModel.Tokens;
 using StackExchange.Redis;
 using WebApi.Auth;
 using WebApi.Infrastructure;
+using DataAccessLayer.Repositories;
+using WebApi.Features.Bookings;
 using WebApi.Middleware;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -25,6 +27,8 @@ builder.Services.AddControllers();
 builder.Services.AddMediatR(options => options.RegisterServicesFromAssemblyContaining<Program>());
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<ClubRequestLimit>();
+builder.Services.AddScoped<BookingRepository>();
+builder.Services.AddScoped<BookingSubmission>();
 builder.Services.AddSingleton<ClubExceptionFilter>();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();

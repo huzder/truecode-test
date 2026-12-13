@@ -11,6 +11,7 @@ public class ClassConfiguration : IEntityTypeConfiguration<Class>
         builder.ToTable("classes");
 
         builder.HasKey(x => x.Id);
+        builder.HasIndex(x => new { x.StartsAt, x.Id });
 
         builder.Property(x => x.Id).HasColumnName("id");
         builder.Property(x => x.RoomId).HasColumnName("room_id");

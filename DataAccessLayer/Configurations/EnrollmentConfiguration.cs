@@ -11,6 +11,9 @@ public class EnrollmentConfiguration : IEntityTypeConfiguration<Enrollment>
         builder.ToTable("enrollments");
 
         builder.HasKey(x => x.Id);
+        builder.Property(x => x.RefundedVisits).HasColumnName("refunded_visits");
+        builder.HasIndex(x => new { x.ClassId, x.Status, x.CreatedAt, x.Id });
+        builder.HasIndex(x => new { x.ClassId, x.UserId }).IsUnique().HasFilter("status = 'queued'");
 
         builder.Property(x => x.Id).HasColumnName("id");
         builder.Property(x => x.UserId).HasColumnName("user_id");
