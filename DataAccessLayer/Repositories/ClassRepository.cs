@@ -14,6 +14,7 @@ public class ClassRepository : GenericRepository<Class>, IClassRepository
     public async Task<Class?> GetWithEnrollmentsAsync(long id, CancellationToken ct = default)
     {
         return await _dbSet
+            .IgnoreQueryFilters()
             .Include(x => x.Enrollments)
             .FirstOrDefaultAsync(x => x.Id == id, ct);
     }

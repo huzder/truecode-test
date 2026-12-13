@@ -165,6 +165,7 @@ public static class DatabaseSeeder
                 UserId = user.Id,
                 ClassId = scheduledClass.Id,
                 Seats = seats,
+                IdempotencyKey = null,
                 Status = cancelled ? "cancelled" : "active",
                 CreatedAt = createdAt,
                 CancelledAt = cancelled
@@ -207,6 +208,7 @@ public static class DatabaseSeeder
                     UserId = donor.UserId,
                     ClassId = scheduledClass.Id,
                     Seats = seats,
+                    IdempotencyKey = null,
                     Status = "active",
                     CreatedAt = CreatedBefore(scheduledClass.StartsAt, now, random),
                     CancelledAt = null
@@ -244,6 +246,7 @@ public static class DatabaseSeeder
                     UserId = donor.UserId,
                     ClassId = scheduledClass.Id,
                     Seats = 1,
+                    IdempotencyKey = null,
                     Status = "active",
                     CreatedAt = CreatedBefore(scheduledClass.StartsAt, now, random),
                     CancelledAt = null

@@ -88,6 +88,10 @@ namespace DataAccessLayer.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("seats");
 
+                    b.Property<string>("IdempotencyKey")
+                        .HasColumnType("text")
+                        .HasColumnName("idempotency_key");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("text")
@@ -102,6 +106,8 @@ namespace DataAccessLayer.Migrations
                     b.HasIndex("ClassId");
 
                     b.HasIndex("UserId");
+
+                    b.HasIndex("UserId", "IdempotencyKey").IsUnique();
 
                     b.ToTable("enrollments", (string)null);
                 });

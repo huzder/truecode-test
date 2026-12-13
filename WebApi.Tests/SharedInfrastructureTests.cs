@@ -5,14 +5,37 @@ using Microsoft.AspNetCore.RateLimiting;
 using WebApi;
 using WebApi.Auth;
 using WebApi.Controllers;
+using WebApi.Features.Enrollments;
 using DataAccessLayer.Entities;
 using System.Reflection;
+using Moq;
 
 namespace WebApi.Tests;
 
 [TestClass]
 public class SharedInfrastructureTests
 {
+    [TestMethod]
+    public async Task CreateEnrollmentHandler_RejectsInvalidSeatCountBeforeDatabaseAccess()
+    {
+        var handler = new CreateEnrollmentHandler(
+            Mock.Of<DataAccessLayer.UnitOfWork.IUnitOfWork>(),
+            TimeProvider.System);
+
+        var exception = await Assert.ThrowsExceptionAsync<ApiProblemException>(() =>
+            handler.Handle(new CreateEnrollmentCommand(1, 42, 0, "key"), CancellationToken.None));
+
+        Assert.AreEqual(400, exception.StatusCode);
+    }
+
+    [TestMethod]
+    public void CreateEnrollmentResponse_ContainsOnlyContractFields()
+    {
+        var properties = typeof(CreateEnrollmentResponse).GetProperties().Select(x => x.Name).Order().ToArray();
+
+        CollectionAssert.AreEqual(new[] { "ClassId", "CreatedAt", "Id", "Seats", "Status" }, properties);
+    }
+
     [TestMethod]
     public void BookingApiAttribute_RequiresAuthenticationAndSharedRateLimit()
     {
