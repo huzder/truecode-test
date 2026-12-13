@@ -1,6 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.ApplicationModels;
 using Microsoft.AspNetCore.RateLimiting;
 using WebApi;
@@ -10,6 +11,9 @@ using WebApi.Features.Enrollments;
 using WebApi.Features.Schedule;
 using WebApi.Features.Analytics;
 using DataAccessLayer.Entities;
+using DataAccessLayer;
+using DataAccessLayer.UnitOfWork;
+using Microsoft.EntityFrameworkCore;
 using System.Reflection;
 using Moq;
 
@@ -39,6 +43,86 @@ public class SharedInfrastructureTests
             handler.Handle(new JoinWaitlistCommand(1, 42, 0, "key"), CancellationToken.None));
 
         Assert.AreEqual(400, exception.StatusCode);
+    }
+
+    [TestMethod]
+    public async Task CancelWaitlistHandler_IsOwnedIdempotentAndDoesNotChangeOtherEntries()
+    {
+        var options = new DbContextOptionsBuilder<ClubDbContext>()
+            .UseNpgsql(TestDatabase.PostgresConnectionString)
+            .Options;
+        long entryId;
+        long userId;
+        long otherUserId;
+
+        await using (var setup = new ClubDbContext(options))
+        {
+            await setup.Database.MigrateAsync();
+            var room = new Room { Name = $"Cancel test {Guid.NewGuid():N}" };
+            var user = new User { Email = $"cancel-{Guid.NewGuid():N}@test", PasswordHash = "hash", Role = "user", CreatedAt = DateTime.UtcNow };
+            var otherUser = new User { Email = $"cancel-{Guid.NewGuid():N}@test", PasswordHash = "hash", Role = "user", CreatedAt = DateTime.UtcNow };
+            setup.AddRange(room, user, otherUser);
+            await setup.SaveChangesAsync();
+
+            var scheduledClass = new DataAccessLayer.Entities.Class
+            {
+                RoomId = room.Id,
+                Title = "Waitlist cancellation test",
+                StartsAt = DateTime.UtcNow.AddDays(1),
+                DurationMinutes = 60,
+                Capacity = 1
+            };
+            setup.Classes.Add(scheduledClass);
+            await setup.SaveChangesAsync();
+
+            var entry = new WaitlistEntry
+            {
+                UserId = user.Id,
+                ClassId = scheduledClass.Id,
+                Seats = 1,
+                CreatedAt = DateTime.UtcNow,
+                Status = "waiting",
+                IdempotencyKey = $"cancel-{Guid.NewGuid():N}"
+            };
+            setup.WaitlistEntries.Add(entry);
+            await setup.SaveChangesAsync();
+            entryId = entry.Id;
+            userId = user.Id;
+            otherUserId = otherUser.Id;
+        }
+
+        await using (var db = new ClubDbContext(options))
+        {
+            var unitOfWork = new UnitOfWork(db);
+            var handler = new CancelWaitlistHandler(unitOfWork);
+            var command = new CancelWaitlistCommand(userId, entryId);
+
+            var first = await handler.Handle(command, CancellationToken.None);
+            var repeated = await handler.Handle(command, CancellationToken.None);
+
+            Assert.AreEqual(entryId, first.Id);
+            Assert.AreEqual("cancelled", first.Status);
+            Assert.AreEqual(first, repeated);
+
+            var exception = await Assert.ThrowsExceptionAsync<ApiProblemException>(() =>
+                handler.Handle(new CancelWaitlistCommand(otherUserId, entryId), CancellationToken.None));
+            Assert.AreEqual(StatusCodes.Status404NotFound, exception.StatusCode);
+        }
+
+        await using var verification = new ClubDbContext(options);
+        var savedEntry = await verification.WaitlistEntries.SingleAsync(x => x.Id == entryId);
+        Assert.AreEqual("cancelled", savedEntry.Status);
+    }
+
+    [TestMethod]
+    public void CancelWaitlistControllerAction_UsesContractRouteAndResponseShape()
+    {
+        var action = typeof(EnrollmentsController).GetMethod(nameof(EnrollmentsController.CancelWaitlist))!;
+        var route = action.GetCustomAttributes(typeof(HttpPostAttribute), true).Cast<HttpPostAttribute>().Single();
+
+        Assert.AreEqual("waitlist/{id}/cancel", route.Template);
+        Assert.AreEqual(2, action.GetParameters().Length);
+        AssertProperties<CancelWaitlistResponse>("Id", "Status");
     }
 
     [TestMethod]
