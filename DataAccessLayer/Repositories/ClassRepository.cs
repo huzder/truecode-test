@@ -16,6 +16,7 @@ public class ClassRepository : GenericRepository<Class>, IClassRepository
         return await _dbSet
             .IgnoreQueryFilters()
             .Include(x => x.Enrollments)
+            .Include(x => x.Room)
             .FirstOrDefaultAsync(x => x.Id == id, ct);
     }
 }

@@ -33,4 +33,12 @@ public sealed class EnrollmentsController : BaseApiController
 
         return StatusCode(StatusCodes.Status201Created, response);
     }
+
+    [HttpPost("{id:long}/seats")]
+    public async Task<ActionResult<EnrollmentCardResponse>> ChangeSeats(
+        long id, [FromBody] ChangeEnrollmentSeatsRequest request, CancellationToken ct)
+    {
+        var response = await _sender.Send(new ChangeEnrollmentSeatsCommand(CurrentUserId, id, request.Seats), ct);
+        return Ok(response);
+    }
 }
