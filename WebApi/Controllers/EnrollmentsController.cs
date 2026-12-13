@@ -42,6 +42,23 @@ public sealed class EnrollmentsController : BaseApiController
         return StatusCode(StatusCodes.Status201Created, response);
     }
 
+    [HttpPost("waitlist")]
+    [ProducesResponseType(typeof(JoinWaitlistResponse), StatusCodes.Status201Created)]
+    public async Task<ActionResult<JoinWaitlistResponse>> JoinWaitlist(
+        [FromBody] JoinWaitlistRequest request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(idempotencyKey))
+        {
+            throw new ApiProblemException(StatusCodes.Status400BadRequest, "Invalid request");
+        }
+
+        var response = await _sender.Send(
+            new JoinWaitlistCommand(CurrentUserId, request.ClassId, request.Seats, idempotencyKey), ct);
+        return StatusCode(StatusCodes.Status201Created, response);
+    }
+
     [HttpPost("{id:long}/seats")]
     public async Task<ActionResult<EnrollmentCardResponse>> ChangeSeats(
         long id, [FromBody] ChangeEnrollmentSeatsRequest request, CancellationToken ct)

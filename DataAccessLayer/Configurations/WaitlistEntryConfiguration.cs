@@ -16,7 +16,9 @@ public class WaitlistEntryConfiguration : IEntityTypeConfiguration<WaitlistEntry
         builder.Property(x => x.Seats).HasColumnName("seats");
         builder.Property(x => x.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp with time zone");
         builder.Property(x => x.Status).HasColumnName("status").IsRequired();
+        builder.Property(x => x.IdempotencyKey).HasColumnName("idempotency_key");
         builder.HasIndex(x => new { x.ClassId, x.Status, x.CreatedAt });
+        builder.HasIndex(x => new { x.UserId, x.IdempotencyKey }).IsUnique();
         builder.HasOne<User>().WithMany().HasForeignKey(x => x.UserId);
         builder.HasOne<Class>().WithMany().HasForeignKey(x => x.ClassId);
     }

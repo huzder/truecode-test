@@ -123,11 +123,13 @@ namespace DataAccessLayer.Migrations
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
                     b.Property<long>("ClassId").HasColumnType("bigint").HasColumnName("class_id");
                     b.Property<DateTime>("CreatedAt").HasColumnType("timestamp with time zone").HasColumnName("created_at");
+                    b.Property<string>("IdempotencyKey").HasColumnType("text").HasColumnName("idempotency_key");
                     b.Property<int>("Seats").HasColumnType("integer").HasColumnName("seats");
                     b.Property<string>("Status").IsRequired().HasColumnType("text").HasColumnName("status");
                     b.Property<long>("UserId").HasColumnType("bigint").HasColumnName("user_id");
                     b.HasKey("Id");
                     b.HasIndex("ClassId", "Status", "CreatedAt");
+                    b.HasIndex("UserId", "IdempotencyKey").IsUnique();
                     b.HasIndex("UserId");
                     b.ToTable("waitlist_entries", (string)null);
                 });

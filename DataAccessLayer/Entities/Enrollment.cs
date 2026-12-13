@@ -33,4 +33,5 @@ public class WaitlistEntry : IEntity
     public int Seats { get; set; }
     public DateTime CreatedAt { get; set; }
     public string Status { get; set; } = null!;
+    public string? IdempotencyKey { get; set; }
 }

@@ -32,6 +32,33 @@ public class SharedInfrastructureTests
     }
 
     [TestMethod]
+    public async Task JoinWaitlistHandler_RejectsInvalidRequestBeforeDatabaseAccess()
+    {
+        var handler = new JoinWaitlistHandler(Mock.Of<DataAccessLayer.UnitOfWork.IUnitOfWork>(), TimeProvider.System);
+        var exception = await Assert.ThrowsExceptionAsync<ApiProblemException>(() =>
+            handler.Handle(new JoinWaitlistCommand(1, 42, 0, "key"), CancellationToken.None));
+
+        Assert.AreEqual(400, exception.StatusCode);
+    }
+
+    [TestMethod]
+    public void JoinWaitlistResponse_ContainsOnlyContractFields()
+    {
+        AssertProperties<JoinWaitlistResponse>("ClassId", "CreatedAt", "Id", "Position", "Seats");
+    }
+
+    [TestMethod]
+    public void WaitlistControllerAction_UsesExactRouteAndIdempotencyHeader()
+    {
+        var action = typeof(EnrollmentsController).GetMethod(nameof(EnrollmentsController.JoinWaitlist))!;
+        var route = action.GetCustomAttributes(typeof(HttpPostAttribute), true).Cast<HttpPostAttribute>().Single();
+        Assert.AreEqual("waitlist", route.Template);
+        var keyParameter = action.GetParameters().Single(parameter => parameter.Name == "idempotencyKey");
+        Assert.AreEqual("Idempotency-Key", keyParameter.GetCustomAttributes(typeof(FromHeaderAttribute), true)
+            .Cast<FromHeaderAttribute>().Single().Name);
+    }
+
+    [TestMethod]
     public void CreateEnrollmentResponse_ContainsOnlyContractFields()
     {
         var properties = typeof(CreateEnrollmentResponse).GetProperties().Select(x => x.Name).Order().ToArray();
