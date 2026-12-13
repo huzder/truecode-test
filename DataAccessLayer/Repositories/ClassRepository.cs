@@ -33,4 +33,15 @@ public class ClassRepository : GenericRepository<Class>, IClassRepository
             .Include(x => x.Enrollments.Where(e => e.Status == "active"));
         return await query.ToListAsync(ct);
     }
+
+    public async Task<List<Class>> GetLoadClassesAsync(DateTime from, DateTime toExclusive, long? roomId, CancellationToken ct = default)
+    {
+        return await _dbSet.AsNoTracking()
+            .Where(x => x.StartsAt >= from && x.StartsAt < toExclusive && !x.IsCancelled)
+            .Where(x => roomId == null || x.RoomId == roomId)
+            .OrderBy(x => x.StartsAt).ThenBy(x => x.RoomId)
+            .Include(x => x.Room)
+            .Include(x => x.Enrollments.Where(enrollment => enrollment.Status == "active"))
+            .ToListAsync(ct);
+    }
 }

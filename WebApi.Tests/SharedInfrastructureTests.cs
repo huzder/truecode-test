@@ -8,6 +8,7 @@ using WebApi.Auth;
 using WebApi.Controllers;
 using WebApi.Features.Enrollments;
 using WebApi.Features.Schedule;
+using WebApi.Features.Analytics;
 using DataAccessLayer.Entities;
 using System.Reflection;
 using Moq;
@@ -101,6 +102,63 @@ public class SharedInfrastructureTests
         AssertProperties<ScheduleResponse>("ContinuationToken", "Items");
         AssertProperties<ScheduleItemResponse>("Capacity", "ClassId", "DurationMinutes", "FreeSeats", "MySeats", "Room", "StartsAt", "Title");
         AssertProperties<ScheduleRoomResponse>("Id", "Name");
+    }
+
+    [TestMethod]
+    public void RoomLoadResponse_ContainsOnlyContractFields()
+    {
+        AssertProperties<RoomLoadResponse>("Items");
+        AssertProperties<RoomLoadItemResponse>("BookedSeats", "ClassesCount", "Date", "Room", "TotalCapacity");
+        AssertProperties<RoomLoadRoomResponse>("Id", "Name");
+    }
+
+    [TestMethod]
+    public async Task GetRoomLoadHandler_GroupsByUtcDateAndRoomAndExcludesCancelledEnrollments()
+    {
+        var firstDay = new DateTime(2026, 10, 1, 23, 30, 0, DateTimeKind.Utc);
+        var classes = new List<DataAccessLayer.Entities.Class>
+        {
+            new() { Id = 1, RoomId = 2, StartsAt = firstDay, Capacity = 8, Room = new Room { Id = 2, Name = "Studio B" }, Enrollments = new List<Enrollment> { new() { Seats = 2, Status = "active" }, new() { Seats = 3, Status = "cancelled" } } },
+            new() { Id = 2, RoomId = 1, StartsAt = firstDay, Capacity = 5, Room = new Room { Id = 1, Name = "Studio A" }, Enrollments = new List<Enrollment> { new() { Seats = 1, Status = "active" } } },
+            new() { Id = 3, RoomId = 2, StartsAt = firstDay.AddMinutes(40), Capacity = 6, Room = new Room { Id = 2, Name = "Studio B" }, Enrollments = new List<Enrollment>() }
+        };
+        var repository = new Mock<DataAccessLayer.Repositories.IClassRepository>();
+        repository.Setup(x => x.GetLoadClassesAsync(It.IsAny<DateTime>(), It.IsAny<DateTime>(), null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(classes);
+        var unitOfWork = new Mock<DataAccessLayer.UnitOfWork.IUnitOfWork>();
+        unitOfWork.SetupGet(x => x.Class).Returns(repository.Object);
+
+        var response = await new GetRoomLoadHandler(unitOfWork.Object).Handle(
+            new GetRoomLoadQuery(new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 2), null), CancellationToken.None);
+
+        Assert.AreEqual(3, response.Items.Count);
+        Assert.AreEqual(1, response.Items[0].Room.Id);
+        Assert.AreEqual(1, response.Items[0].BookedSeats);
+        Assert.AreEqual(new DateOnly(2026, 10, 1), response.Items[1].Date);
+        Assert.AreEqual(2, response.Items[1].BookedSeats);
+        Assert.AreEqual(new DateOnly(2026, 10, 2), response.Items[2].Date);
+        Assert.AreEqual(6, response.Items[2].TotalCapacity);
+        repository.Verify(x => x.GetLoadClassesAsync(
+            new DateTime(2026, 10, 1, 0, 0, 0, DateTimeKind.Utc),
+            new DateTime(2026, 10, 3, 0, 0, 0, DateTimeKind.Utc), null, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [TestMethod]
+    public async Task GetRoomLoadHandler_RejectsMissingOrInvalidRangeBeforeDatabaseAccess()
+    {
+        var handler = new GetRoomLoadHandler(Mock.Of<DataAccessLayer.UnitOfWork.IUnitOfWork>());
+        await Assert.ThrowsExceptionAsync<ApiProblemException>(() => handler.Handle(new GetRoomLoadQuery(null, new DateOnly(2026, 10, 1), null), CancellationToken.None));
+        await Assert.ThrowsExceptionAsync<ApiProblemException>(() => handler.Handle(new GetRoomLoadQuery(new DateOnly(2026, 10, 2), new DateOnly(2026, 10, 1), null), CancellationToken.None));
+        await Assert.ThrowsExceptionAsync<ApiProblemException>(() => handler.Handle(new GetRoomLoadQuery(new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 1), 0), CancellationToken.None));
+    }
+
+    [TestMethod]
+    public void AnalyticsLoadController_UsesExactRouteAndAdminRole()
+    {
+        var type = typeof(WebApi.Controllers.AnalyticsController);
+        Assert.AreEqual("analytics", type.GetCustomAttributes(typeof(RouteAttribute), true).Cast<RouteAttribute>().Single().Template);
+        Assert.IsTrue(type.GetCustomAttributes(typeof(AuthorizeAttribute), true).Cast<AuthorizeAttribute>().Any(attribute => attribute.Roles == "admin"));
+        Assert.AreEqual("load", type.GetMethod("GetLoad")!.GetCustomAttributes(typeof(HttpGetAttribute), true).Cast<HttpGetAttribute>().Single().Template);
     }
 
     [TestMethod]
