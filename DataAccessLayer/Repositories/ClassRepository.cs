@@ -19,4 +19,18 @@ public class ClassRepository : GenericRepository<Class>, IClassRepository
             .Include(x => x.Room)
             .FirstOrDefaultAsync(x => x.Id == id, ct);
     }
+
+    public async Task<List<Class>> GetSchedulePageAsync(
+        DateTime from, DateTime to, long? roomId, DateTime? afterStartsAt, long? afterId, int take, CancellationToken ct = default)
+    {
+        var query = _dbSet.AsNoTracking()
+            .Where(x => x.StartsAt >= from && x.StartsAt < to)
+            .Where(x => roomId == null || x.RoomId == roomId)
+            .Where(x => afterStartsAt == null || x.StartsAt > afterStartsAt || (x.StartsAt == afterStartsAt && x.Id > afterId))
+            .OrderBy(x => x.StartsAt).ThenBy(x => x.Id)
+            .Take(take)
+            .Include(x => x.Room)
+            .Include(x => x.Enrollments.Where(e => e.Status == "active"));
+        return await query.ToListAsync(ct);
+    }
 }

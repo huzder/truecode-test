@@ -6,4 +6,5 @@ namespace DataAccessLayer.Repositories;
 public interface IClassRepository : IGenericRepository<Class>
 {
     Task<Class?> GetWithEnrollmentsAsync(long id, CancellationToken ct = default);
+    Task<List<Class>> GetSchedulePageAsync(DateTime from, DateTime to, long? roomId, DateTime? afterStartsAt, long? afterId, int take, CancellationToken ct = default);
 }

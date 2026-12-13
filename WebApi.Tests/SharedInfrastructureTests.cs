@@ -1,11 +1,13 @@
 using System.IdentityModel.Tokens.Jwt;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ApplicationModels;
 using Microsoft.AspNetCore.RateLimiting;
 using WebApi;
 using WebApi.Auth;
 using WebApi.Controllers;
 using WebApi.Features.Enrollments;
+using WebApi.Features.Schedule;
 using DataAccessLayer.Entities;
 using System.Reflection;
 using Moq;
@@ -91,6 +93,68 @@ public class SharedInfrastructureTests
         AssertProperties<EnrollmentCardClassResponse>("DurationMinutes", "Id", "IsCancelled", "Room", "StartsAt", "Title");
         AssertProperties<EnrollmentCardRoomResponse>("Id", "Name");
         AssertProperties<EnrollmentCardPassResponse>("RemainingVisits", "ValidUntil");
+    }
+
+    [TestMethod]
+    public void ScheduleResponse_ContainsOnlyContractFields()
+    {
+        AssertProperties<ScheduleResponse>("ContinuationToken", "Items");
+        AssertProperties<ScheduleItemResponse>("Capacity", "ClassId", "DurationMinutes", "FreeSeats", "MySeats", "Room", "StartsAt", "Title");
+        AssertProperties<ScheduleRoomResponse>("Id", "Name");
+    }
+
+    [TestMethod]
+    public async Task GetScheduleHandler_PaginatesAndAggregatesActiveSeats()
+    {
+        var start = new DateTime(2026, 10, 1, 10, 0, 0, DateTimeKind.Utc);
+        var first = new DataAccessLayer.Entities.Class
+        {
+            Id = 2, Title = "Yoga", StartsAt = start, DurationMinutes = 60, Capacity = 5,
+            Room = new Room { Id = 3, Name = "Studio" },
+            Enrollments = new List<Enrollment>
+            {
+                new() { UserId = 17, Seats = 2, Status = "active" },
+                new() { UserId = 18, Seats = 1, Status = "active" }
+            }
+        };
+        var second = new DataAccessLayer.Entities.Class
+        {
+            Id = 4, Title = "Pilates", StartsAt = start.AddHours(1), DurationMinutes = 45, Capacity = 8,
+            Room = new Room { Id = 3, Name = "Studio" }, Enrollments = new List<Enrollment>()
+        };
+        var classRepository = new Mock<DataAccessLayer.Repositories.IClassRepository>();
+        classRepository.Setup(x => x.GetSchedulePageAsync(It.IsAny<DateTime>(), It.IsAny<DateTime>(), null, null, null, 2, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<DataAccessLayer.Entities.Class> { first, second });
+        var unitOfWork = new Mock<DataAccessLayer.UnitOfWork.IUnitOfWork>();
+        unitOfWork.SetupGet(x => x.Class).Returns(classRepository.Object);
+
+        var response = await new GetScheduleHandler(unitOfWork.Object).Handle(new GetScheduleQuery(
+            17, start, start.AddDays(1), null, 1, null), CancellationToken.None);
+
+        Assert.AreEqual(1, response.Items.Count);
+        Assert.AreEqual(2, response.Items[0].MySeats);
+        Assert.AreEqual(2, response.Items[0].FreeSeats);
+        Assert.IsNotNull(response.ContinuationToken);
+    }
+
+    [TestMethod]
+    public async Task GetScheduleHandler_RejectsInvalidRangeAndCursor()
+    {
+        var unitOfWork = Mock.Of<DataAccessLayer.UnitOfWork.IUnitOfWork>();
+        var handler = new GetScheduleHandler(unitOfWork);
+        var start = DateTimeOffset.Parse("2026-10-01T10:00:00Z");
+        await Assert.ThrowsExceptionAsync<ApiProblemException>(() => handler.Handle(
+            new GetScheduleQuery(1, start, start, null, null, null), CancellationToken.None));
+        await Assert.ThrowsExceptionAsync<ApiProblemException>(() => handler.Handle(
+            new GetScheduleQuery(1, start, start.AddDays(1), null, null, "bad"), CancellationToken.None));
+    }
+
+    [TestMethod]
+    public void ScheduleController_UsesExactRouteAndGetVerb()
+    {
+        var type = typeof(WebApi.Controllers.ScheduleController);
+        Assert.AreEqual("schedule", type.GetCustomAttributes(typeof(RouteAttribute), true).Cast<RouteAttribute>().Single().Template);
+        Assert.IsTrue(type.GetMethods().Any(method => method.GetCustomAttributes(typeof(HttpGetAttribute), true).Length == 1));
     }
 
     [TestMethod]
