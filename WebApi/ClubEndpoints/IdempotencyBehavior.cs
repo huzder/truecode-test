@@ -1,3 +1,4 @@
+using StackExchange.Redis;
 using System.Data;
 using System.Globalization;
 using System.Text.Json;
@@ -10,13 +11,26 @@ using Microsoft.Extensions.Options;
 namespace WebApi.ClubEndpoints;
 
 public sealed class IdempotencyBehavior<TRequest>(
-    ClubDbContext db, IOptions<JsonOptions> jsonOptions) : IPipelineBehavior<TRequest, IActionResult>
+    ClubDbContext db, IOptions<JsonOptions> jsonOptions, IConnectionMultiplexer redis) : IPipelineBehavior<TRequest, IActionResult>
     where TRequest : IIdempotentClubRequest
 {
     public async Task<IActionResult> Handle(TRequest request, RequestHandlerDelegate<IActionResult> next,
         CancellationToken cancellationToken)
     {
         var ct = cancellationToken;
+        var operation = request switch
+        {
+            CreateEnrollment => "enrollment-create",
+            JoinWaitlist => "waitlist-join",
+            _ => throw new InvalidOperationException("Unknown creation operation")
+        };
+        var cache = redis.GetDatabase();
+        RedisKey key = FormattableString.Invariant($"fitness-club:idempotency:{operation}:{request.UserId}:{request.Key}");
+        // решение: Redis ускоряет повторы. После потери ключа результат восстанавливается из PostgreSQL.
+        var cached = await cache.StringGetAsync(key);
+        if (cached.HasValue && JsonSerializer.Deserialize<StoredResponse>(cached.ToString()) is { } replay)
+            return Replay(request, replay);
+
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
 
         // решение: транзакционная блокировка по пользователю, операции и ключу оставляет ключ без ограничения длины.
@@ -33,9 +47,9 @@ public sealed class IdempotencyBehavior<TRequest>(
         if (stored is not null)
         {
             // решение: ключ с изменёнными значимыми полями отклоняется, чтобы первая операция сохранила результат.
-            return stored.ClassId == request.ClassId && stored.Seats == request.Seats
-                ? CreatedJson(stored.Response)
-                : ClubProblems.Create(400, detail: "Idempotency-Key was already used with a different request.");
+            await transaction.CommitAsync(ct);
+            await cache.StringSetAsync(key, JsonSerializer.Serialize(stored));
+            return Replay(request, stored);
         }
 
         var result = await next();
@@ -51,8 +65,14 @@ public sealed class IdempotencyBehavior<TRequest>(
             """, ct);
 
         await transaction.CommitAsync(ct);
+        await cache.StringSetAsync(key, JsonSerializer.Serialize(new StoredResponse(request.ClassId, request.Seats, response)));
         return CreatedJson(response);
     }
+
+    private static IActionResult Replay(TRequest request, StoredResponse stored) =>
+        stored.ClassId == request.ClassId && stored.Seats == request.Seats
+            ? CreatedJson(stored.Response)
+            : ClubProblems.Create(409, "idempotency-key-conflict");
 
     private static ContentResult CreatedJson(string response) => new()
     {

@@ -117,7 +117,9 @@ public class ClubEndpointTests
 
         using var changed = await SendAsync(client, token, HttpMethod.Post, "/enrollments",
             """{"classId":7,"seats":3}""", key);
-        Assert.AreEqual(HttpStatusCode.BadRequest, changed.StatusCode);
+        Assert.AreEqual(HttpStatusCode.Conflict, changed.StatusCode);
+        using var conflict = JsonDocument.Parse(await changed.Content.ReadAsStringAsync());
+        Assert.AreEqual("idempotency-key-conflict", conflict.RootElement.GetProperty("reason").GetString());
         Assert.AreEqual(1, handler.Calls);
     }
 

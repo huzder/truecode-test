@@ -10,8 +10,8 @@ public sealed class ClubRateLimitMiddleware(RequestDelegate next)
     // решение: точное скользящее окно в Redis использует единые часы для всех экземпляров API.
     private const string Consume = """
         local time = redis.call('TIME')
-        local now = tonumber(time[1]) * 1000000 + tonumber(time[2])
-        redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now - 60000000)
+        local now = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
+        redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now - 60000)
         if redis.call('ZCARD', KEYS[1]) >= 60 then
             return 0
         end
@@ -32,7 +32,7 @@ public sealed class ClubRateLimitMiddleware(RequestDelegate next)
         }
 
         var database = context.RequestServices.GetRequiredService<IConnectionMultiplexer>().GetDatabase();
-        RedisKey key = "club:rate:" + userId.ToString(CultureInfo.InvariantCulture);
+        RedisKey key = "fitness-club:rate-limit:" + userId.ToString(CultureInfo.InvariantCulture);
         var admitted = (int)await database.ScriptEvaluateAsync(Consume, [key], [Guid.NewGuid().ToString("N")]);
         if (admitted == 1)
         {
