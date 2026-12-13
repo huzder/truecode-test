@@ -39,7 +39,6 @@ builder.Services.AddTransient<IPipelineBehavior<JoinWaitlist, IActionResult>, Id
 builder.Services.AddScoped<BookingStore>();
 AddPendingHandler<JoinWaitlist>();
 AddPendingHandler<LeaveWaitlist>();
-AddPendingHandler<ReadRoomLoad>();
 
 void AddPendingHandler<TRequest>() where TRequest : IClubRequest =>
     builder.Services.TryAddTransient<IRequestHandler<TRequest, IActionResult>, PendingClubHandler<TRequest>>();
