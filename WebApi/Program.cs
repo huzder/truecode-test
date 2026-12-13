@@ -30,6 +30,7 @@ builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddProblemDetails();
+builder.Services.AddDataProtection();
 builder.Services.AddHealthChecks();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddMediatR(configuration => configuration.RegisterServicesFromAssemblyContaining<Program>());
@@ -38,7 +39,6 @@ builder.Services.AddTransient<IPipelineBehavior<JoinWaitlist, IActionResult>, Id
 builder.Services.AddScoped<BookingStore>();
 AddPendingHandler<JoinWaitlist>();
 AddPendingHandler<LeaveWaitlist>();
-AddPendingHandler<ReadSchedule>();
 AddPendingHandler<ReadRoomLoad>();
 
 void AddPendingHandler<TRequest>() where TRequest : IClubRequest =>
