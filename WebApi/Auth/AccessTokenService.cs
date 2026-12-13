@@ -9,15 +9,18 @@ namespace WebApi.Auth;
 public class AccessTokenService
 {
     private readonly JwtOptions _options;
+    private readonly TimeProvider _timeProvider;
 
-    public AccessTokenService(JwtOptions options)
+    public AccessTokenService(JwtOptions options, TimeProvider timeProvider)
     {
         _options = options;
+        _timeProvider = timeProvider;
     }
 
     public LoginResponse Create(User user)
     {
-        var expiresAt = DateTime.UtcNow.AddMinutes(_options.LifetimeMinutes);
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+        var expiresAt = now.AddMinutes(_options.LifetimeMinutes);
 
         var claims = new List<Claim>
         {
@@ -34,7 +37,7 @@ public class AccessTokenService
             _options.Issuer,
             _options.Audience,
             claims,
-            DateTime.UtcNow,
+            now,
             expiresAt,
             credentials);
 

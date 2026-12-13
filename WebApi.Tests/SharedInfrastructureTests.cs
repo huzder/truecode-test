@@ -1,0 +1,106 @@
+using System.IdentityModel.Tokens.Jwt;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc.ApplicationModels;
+using Microsoft.AspNetCore.RateLimiting;
+using WebApi;
+using WebApi.Auth;
+using WebApi.Controllers;
+using DataAccessLayer.Entities;
+using System.Reflection;
+
+namespace WebApi.Tests;
+
+[TestClass]
+public class SharedInfrastructureTests
+{
+    [TestMethod]
+    public void BookingApiAttribute_RequiresAuthenticationAndSharedRateLimit()
+    {
+        var attribute = new BookingApiAttribute();
+
+        Assert.IsInstanceOfType(attribute, typeof(IAuthorizeData));
+        Assert.AreEqual(string.Empty, attribute.Policy);
+
+        var controllerType = typeof(ProtectedController);
+        var controller = new ControllerModel(
+            controllerType.GetTypeInfo(),
+            controllerType.GetCustomAttributes(inherit: true).Cast<object>().ToArray());
+        var actionMethod = controllerType.GetMethod(nameof(ProtectedController.Action))!;
+        var action = new ActionModel(
+            actionMethod,
+            actionMethod.GetCustomAttributes(inherit: true).Cast<object>().ToArray());
+        action.Selectors.Add(new SelectorModel());
+        controller.Actions.Add(action);
+        var application = new ApplicationModel();
+        application.Controllers.Add(controller);
+
+        new BookingApiConvention().Apply(application);
+
+        var rateLimit = action.Selectors.Single().EndpointMetadata.OfType<EnableRateLimitingAttribute>().Single();
+        Assert.AreEqual("booking-api", rateLimit.PolicyName);
+
+        var actionController = new ControllerModel(typeof(ActionProtectedController).GetTypeInfo(), Array.Empty<object>());
+        var protectedMethod = typeof(ActionProtectedController).GetMethod(nameof(ActionProtectedController.Action))!;
+        var protectedAction = new ActionModel(
+            protectedMethod,
+            protectedMethod.GetCustomAttributes(inherit: true).Cast<object>().ToArray());
+        protectedAction.Selectors.Add(new SelectorModel());
+        actionController.Actions.Add(protectedAction);
+        var actionApplication = new ApplicationModel();
+        actionApplication.Controllers.Add(actionController);
+
+        new BookingApiConvention().Apply(actionApplication);
+
+        Assert.AreEqual(
+            "booking-api",
+            protectedAction.Selectors.Single().EndpointMetadata.OfType<EnableRateLimitingAttribute>().Single().PolicyName);
+    }
+
+    [TestMethod]
+    public void ApiProblemException_PreservesStatusTitleAndReason()
+    {
+        var exception = new ApiProblemException(409, "Conflict", "capacity-exceeded");
+
+        Assert.AreEqual(409, exception.StatusCode);
+        Assert.AreEqual("Conflict", exception.Title);
+        Assert.AreEqual("capacity-exceeded", exception.Reason);
+    }
+
+    [TestMethod]
+    public void AccessTokenService_UsesInjectedUtcClock()
+    {
+        var now = new DateTimeOffset(2026, 10, 1, 12, 0, 0, TimeSpan.Zero);
+        var options = new JwtOptions
+        {
+            Issuer = "issuer",
+            Audience = "audience",
+            Key = "0123456789abcdef0123456789abcdef",
+            LifetimeMinutes = 30
+        };
+        var user = new User { Id = 42, Email = "user@example.test", Role = "user" };
+
+        var response = new AccessTokenService(options, new FixedTimeProvider(now)).Create(user);
+        var token = new JwtSecurityTokenHandler().ReadJwtToken(response.AccessToken);
+
+        Assert.AreEqual(now.UtcDateTime, token.ValidFrom);
+        Assert.AreEqual(now.AddMinutes(30).UtcDateTime, token.ValidTo);
+        Assert.AreEqual(now.AddMinutes(30).UtcDateTime, response.ExpiresAt);
+    }
+
+    private sealed class FixedTimeProvider(DateTimeOffset currentTime) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => currentTime;
+    }
+
+    [BookingApi]
+    private sealed class ProtectedController
+    {
+        public void Action() { }
+    }
+
+    private sealed class ActionProtectedController
+    {
+        [BookingApi]
+        public void Action() { }
+    }
+}
