@@ -10,6 +10,8 @@ public class Enrollment : IEntity
 
     public long ClassId { get; set; }
 
+    public int RefundedVisits { get; set; }
+
     public int Seats { get; set; }
 
     public string Status { get; set; } = null!;

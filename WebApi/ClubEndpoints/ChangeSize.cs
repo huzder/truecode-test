@@ -22,13 +22,9 @@ internal sealed class ChangeSize(ClubDbContext db, BookingStore store)
         var delta = request.Seats - entry.Seats;
         if (delta > 0 && await store.Reserve(training, entry.UserId, delta, ct) is string conflict)
             return ClubProblems.Create(409, conflict);
-        if (delta < 0)
-        {
-            var balance = await store.LockBalance(entry.UserId, ct);
-            balance.RemainingVisits -= delta;
-        }
         entry.Seats = request.Seats;
         await db.SaveChangesAsync(ct);
+        if (delta < 0) await store.Release(training, entry.UserId, -delta, ct);
         var card = await store.Card(entry.Id, entry.UserId, ct);
         await tx.CommitAsync(ct);
         return card;

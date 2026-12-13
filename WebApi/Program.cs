@@ -37,7 +37,6 @@ builder.Services.AddTransient<IPipelineBehavior<CreateEnrollment, IActionResult>
 builder.Services.AddTransient<IPipelineBehavior<JoinWaitlist, IActionResult>, IdempotencyBehavior<JoinWaitlist>>();
 builder.Services.AddScoped<BookingStore>();
 AddPendingHandler<JoinWaitlist>();
-AddPendingHandler<CancelEnrollment>();
 AddPendingHandler<ReadEnrollment>();
 AddPendingHandler<LeaveWaitlist>();
 AddPendingHandler<ReadSchedule>();

@@ -76,4 +76,39 @@ internal sealed class BookingStore(ClubDbContext db, TimeProvider clock)
         if (card == null) return ClubProblems.Create(404);
         return new OkObjectResult(card);
     }
+
+    public async Task Release(Class training, long owner, int returned, CancellationToken ct)
+    {
+        if (Unavailable(training) != null)
+        {
+            if (returned > 0) (await LockBalance(owner, ct)).RemainingVisits += returned;
+            await db.SaveChangesAsync(ct);
+            return;
+        }
+        var free = await Free(training, ct);
+        var waiting = await db.Enrollments.Where(e => e.ClassId == training.Id && e.Status == "queued")
+            .OrderBy(e => e.CreatedAt).ThenBy(e => e.Id).ToListAsync(ct);
+        // решение: блокируем счета в одном порядке для разных занятий.
+        var users = waiting.Select(e => e.UserId).Append(owner).Distinct().ToArray();
+        var balances = await db.Passes.FromSql($"""
+            SELECT * FROM passes WHERE user_id = ANY({users}) ORDER BY user_id FOR UPDATE
+            """).ToDictionaryAsync(p => p.UserId, ct);
+        balances[owner].RemainingVisits += returned;
+        foreach (var ticket in waiting)
+        {
+            var pass = balances[ticket.UserId];
+            // решение: пропускаем неподходящие заявки, сохраняем приоритет первой допустимой группы.
+            if (ticket.Seats > training.Capacity || pass.RemainingVisits < ticket.Seats ||
+                pass.ValidUntil < DateOnly.FromDateTime(Now)) continue;
+            if (ticket.Seats > free) break;
+            pass.RemainingVisits -= ticket.Seats;
+            free -= ticket.Seats;
+            ticket.Status = "queue-promoted";
+            db.Enrollments.Add(new Enrollment
+            {
+                UserId = ticket.UserId, ClassId = training.Id, Status = "active", Seats = ticket.Seats, CreatedAt = Now
+            });
+        }
+        await db.SaveChangesAsync(ct);
+    }
 }

@@ -148,6 +148,7 @@ public static class DatabaseSeeder
             var seats = 1 + random.Next(0, 3);
             var cancelled = i % 5 == 0;
             var createdAt = CreatedBefore(scheduledClass.StartsAt, now, random);
+            DateTime? cancelledAt = cancelled ? CancelledBetween(createdAt, scheduledClass.StartsAt, random) : null;
             var pass = passesByUser[user.Id];
 
             if (!cancelled)
@@ -170,9 +171,9 @@ public static class DatabaseSeeder
                 Seats = seats,
                 Status = cancelled ? "cancelled" : "active",
                 CreatedAt = createdAt,
-                CancelledAt = cancelled
-                    ? CancelledBetween(createdAt, scheduledClass.StartsAt, random)
-                    : null
+                CancelledAt = cancelledAt,
+                RefundedVisits = cancelled && (scheduledClass.IsCancelled ||
+                    scheduledClass.StartsAt - cancelledAt >= TimeSpan.FromHours(2)) ? seats : 0
             });
         }
 
