@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using StackExchange.Redis;
 using WebApi.Auth;
+using WebApi.Infrastructure;
 using WebApi.Middleware;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -21,6 +22,10 @@ builder.Host.UseDefaultServiceProvider(options =>
 });
 
 builder.Services.AddControllers();
+builder.Services.AddMediatR(options => options.RegisterServicesFromAssemblyContaining<Program>());
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<ClubRequestLimit>();
+builder.Services.AddSingleton<ClubExceptionFilter>();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddProblemDetails();
