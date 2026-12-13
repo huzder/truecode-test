@@ -12,6 +12,7 @@ public sealed class ResizeEnrollmentController(ISender sender) : ClubController
 {
     public sealed record ResizeRequest([Range(1, int.MaxValue)] int Seats);
 
+    [RequireBody]
     [HttpPost("/enrollments/{id}/seats")]
     public async Task<IActionResult> Post(long id, ResizeRequest body, CancellationToken ct) =>
         Ok(await sender.Send(new ResizeEnrollment(CurrentUserId, id, body.Seats), ct));

@@ -12,6 +12,7 @@ namespace WebApi.Features.Bookings;
 
 public sealed class JoinWaitlistController(ISender sender) : ClubController
 {
+    [RequireBody]
     [HttpPost("/enrollments/waitlist")]
     public async Task<IActionResult> Post(SeatRequest body,
         [FromHeader(Name = "Idempotency-Key"), Required] string key, CancellationToken ct)
