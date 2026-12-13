@@ -37,7 +37,6 @@ builder.Services.AddMediatR(configuration => configuration.RegisterServicesFromA
 builder.Services.AddTransient<IPipelineBehavior<CreateEnrollment, IActionResult>, IdempotencyBehavior<CreateEnrollment>>();
 builder.Services.AddTransient<IPipelineBehavior<JoinWaitlist, IActionResult>, IdempotencyBehavior<JoinWaitlist>>();
 builder.Services.AddScoped<BookingStore>();
-AddPendingHandler<JoinWaitlist>();
 AddPendingHandler<LeaveWaitlist>();
 
 void AddPendingHandler<TRequest>() where TRequest : IClubRequest =>
