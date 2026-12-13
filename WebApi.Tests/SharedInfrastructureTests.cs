@@ -45,6 +45,76 @@ public class SharedInfrastructureTests
     }
 
     [TestMethod]
+    public async Task GetEnrollmentCardHandler_ReturnsCurrentStateForCancelledEnrollmentAndClass()
+    {
+        var enrollment = new Enrollment
+        {
+            Id = 42,
+            UserId = 17,
+            Seats = 2,
+            Status = "cancelled",
+            CreatedAt = new DateTime(2026, 10, 1, 12, 0, 0, DateTimeKind.Utc),
+            Class = new DataAccessLayer.Entities.Class
+            {
+                Id = 9,
+                Title = "Yoga",
+                StartsAt = new DateTime(2026, 10, 5, 9, 0, 0, DateTimeKind.Utc),
+                DurationMinutes = 60,
+                IsCancelled = true,
+                Room = new Room { Id = 3, Name = "Studio" }
+            }
+        };
+        var unitOfWork = new Mock<DataAccessLayer.UnitOfWork.IUnitOfWork>();
+        var enrollmentRepository = new Mock<DataAccessLayer.Repositories.IEnrollmentRepository>();
+        var passRepository = new Mock<DataAccessLayer.Repositories.IPassRepository>();
+        enrollmentRepository.Setup(x => x.GetCardAsync(42, 17, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(enrollment);
+        passRepository.Setup(x => x.GetByUserAsync(17, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Pass { Id = 1, UserId = 17, RemainingVisits = 4, ValidUntil = new DateOnly(2026, 12, 31) });
+        unitOfWork.SetupGet(x => x.Enrollment).Returns(enrollmentRepository.Object);
+        unitOfWork.SetupGet(x => x.Pass).Returns(passRepository.Object);
+
+        var response = await new GetEnrollmentCardHandler(unitOfWork.Object)
+            .Handle(new GetEnrollmentCardQuery(17, 42), CancellationToken.None);
+
+        Assert.AreEqual("cancelled", response.Status);
+        Assert.AreEqual(2, response.Seats);
+        Assert.IsTrue(response.Class.IsCancelled);
+        Assert.AreEqual("Studio", response.Class.Room.Name);
+        Assert.AreEqual(4, response.Pass.RemainingVisits);
+    }
+
+    [TestMethod]
+    public void EnrollmentCardResponse_ContainsOnlyContractFields()
+    {
+        AssertProperties<EnrollmentCardDetailsResponse>("Class", "CreatedAt", "Id", "Pass", "Seats", "Status");
+        AssertProperties<EnrollmentCardClassResponse>("DurationMinutes", "Id", "IsCancelled", "Room", "StartsAt", "Title");
+        AssertProperties<EnrollmentCardRoomResponse>("Id", "Name");
+        AssertProperties<EnrollmentCardPassResponse>("RemainingVisits", "ValidUntil");
+    }
+
+    [TestMethod]
+    public async Task GetEnrollmentCardHandler_ReturnsNotFoundWhenEnrollmentIsNotOwned()
+    {
+        var unitOfWork = new Mock<DataAccessLayer.UnitOfWork.IUnitOfWork>();
+        var enrollmentRepository = new Mock<DataAccessLayer.Repositories.IEnrollmentRepository>();
+        unitOfWork.SetupGet(x => x.Enrollment).Returns(enrollmentRepository.Object);
+        enrollmentRepository.Setup(x => x.GetCardAsync(42, 17, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Enrollment?)null);
+
+        var exception = await Assert.ThrowsExceptionAsync<ApiProblemException>(() =>
+            new GetEnrollmentCardHandler(unitOfWork.Object).Handle(new GetEnrollmentCardQuery(17, 42), CancellationToken.None));
+
+        Assert.AreEqual(404, exception.StatusCode);
+    }
+
+    private static void AssertProperties<T>(params string[] names)
+    {
+        var properties = typeof(T).GetProperties().Select(x => x.Name).Order().ToArray();
+        CollectionAssert.AreEqual(names.Order().ToArray(), properties);
+    }
+
+    [TestMethod]
     public void CancelEnrollmentCommand_CarriesAuthenticatedUserAndEnrollmentIds()
     {
         var command = new CancelEnrollmentCommand(17, 42);

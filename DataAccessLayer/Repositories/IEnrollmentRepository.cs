@@ -6,4 +6,6 @@ namespace DataAccessLayer.Repositories;
 public interface IEnrollmentRepository : IGenericRepository<Enrollment>
 {
     Task<List<Enrollment>> GetByUserAsync(long userId, CancellationToken ct = default);
+
+    Task<Enrollment?> GetCardAsync(long enrollmentId, long userId, CancellationToken ct = default);
 }

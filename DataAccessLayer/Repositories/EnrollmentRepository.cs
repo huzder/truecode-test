@@ -17,4 +17,13 @@ public class EnrollmentRepository : GenericRepository<Enrollment>, IEnrollmentRe
             .Where(x => x.UserId == userId)
             .ToListAsync(ct);
     }
+
+    public async Task<Enrollment?> GetCardAsync(long enrollmentId, long userId, CancellationToken ct = default)
+    {
+        return await _dbSet
+            .AsNoTracking()
+            .Include(x => x.Class)
+            .ThenInclude(x => x.Room)
+            .SingleOrDefaultAsync(x => x.Id == enrollmentId && x.UserId == userId, ct);
+    }
 }

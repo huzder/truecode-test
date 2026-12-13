@@ -16,6 +16,14 @@ public sealed class EnrollmentsController : BaseApiController
         _sender = sender;
     }
 
+    [HttpGet("{id:long}")]
+    [ProducesResponseType(typeof(EnrollmentCardDetailsResponse), StatusCodes.Status200OK)]
+    public async Task<ActionResult<EnrollmentCardDetailsResponse>> Get(long id, CancellationToken ct)
+    {
+        var response = await _sender.Send(new GetEnrollmentCardQuery(CurrentUserId, id), ct);
+        return Ok(response);
+    }
+
     [HttpPost]
     [ProducesResponseType(typeof(CreateEnrollmentResponse), StatusCodes.Status201Created)]
     public async Task<ActionResult<CreateEnrollmentResponse>> Create(
