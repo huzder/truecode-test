@@ -38,14 +38,13 @@ internal sealed class ResizeEnrollmentHandler(ClubDbContext db, BookingRepositor
             if (difference > await bookings.Available(training, ct)) throw ClubRejection.Conflict("capacity-exceeded");
             BookingRules.Debit(await bookings.LockPass(command.UserId, ct), difference, now);
         }
-        if (difference < 0)
-        {
-            var pass = await bookings.LockPass(command.UserId, ct);
-            pass.RemainingVisits -= difference;
-        }
-
         entry.Seats = command.Seats;
         await db.SaveChangesAsync(ct);
+        if (difference < 0)
+        {
+            await bookings.Redistribute(training, entry.UserId, -difference, now, ct);
+            await db.SaveChangesAsync(ct);
+        }
         var card = await BookingCard.Read(db, command.UserId, command.Id, ct);
         await transaction.CommitAsync(ct);
         return card;
