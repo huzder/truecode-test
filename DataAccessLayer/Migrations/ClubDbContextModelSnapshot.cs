@@ -88,6 +88,11 @@ namespace DataAccessLayer.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("seats");
 
+                    b.Property<int>("RefundedVisits")
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("refunded_visits");
+
                     b.Property<string>("IdempotencyKey")
                         .HasColumnType("text")
                         .HasColumnName("idempotency_key");
@@ -110,6 +115,21 @@ namespace DataAccessLayer.Migrations
                     b.HasIndex("UserId", "IdempotencyKey").IsUnique();
 
                     b.ToTable("enrollments", (string)null);
+                });
+
+            modelBuilder.Entity("DataAccessLayer.Entities.WaitlistEntry", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint").HasColumnName("id");
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+                    b.Property<long>("ClassId").HasColumnType("bigint").HasColumnName("class_id");
+                    b.Property<DateTime>("CreatedAt").HasColumnType("timestamp with time zone").HasColumnName("created_at");
+                    b.Property<int>("Seats").HasColumnType("integer").HasColumnName("seats");
+                    b.Property<string>("Status").IsRequired().HasColumnType("text").HasColumnName("status");
+                    b.Property<long>("UserId").HasColumnType("bigint").HasColumnName("user_id");
+                    b.HasKey("Id");
+                    b.HasIndex("ClassId", "Status", "CreatedAt");
+                    b.HasIndex("UserId");
+                    b.ToTable("waitlist_entries", (string)null);
                 });
 
             modelBuilder.Entity("DataAccessLayer.Entities.Pass", b =>
@@ -138,6 +158,12 @@ namespace DataAccessLayer.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("passes", (string)null);
+                });
+
+            modelBuilder.Entity("DataAccessLayer.Entities.WaitlistEntry", b =>
+                {
+                    b.HasOne("DataAccessLayer.Entities.Class", null).WithMany().HasForeignKey("ClassId").OnDelete(DeleteBehavior.Cascade).IsRequired();
+                    b.HasOne("DataAccessLayer.Entities.User", null).WithMany().HasForeignKey("UserId").OnDelete(DeleteBehavior.Cascade).IsRequired();
                 });
 
             modelBuilder.Entity("DataAccessLayer.Entities.Room", b =>

@@ -37,6 +37,23 @@ public class SharedInfrastructureTests
     }
 
     [TestMethod]
+    public void CancelEnrollmentResponse_ContainsOnlyContractFields()
+    {
+        var properties = typeof(CancelEnrollmentResponse).GetProperties().Select(x => x.Name).Order().ToArray();
+
+        CollectionAssert.AreEqual(new[] { "Id", "RefundedVisits", "Status" }, properties);
+    }
+
+    [TestMethod]
+    public void CancelEnrollmentCommand_CarriesAuthenticatedUserAndEnrollmentIds()
+    {
+        var command = new CancelEnrollmentCommand(17, 42);
+
+        Assert.AreEqual(17, command.UserId);
+        Assert.AreEqual(42, command.EnrollmentId);
+    }
+
+    [TestMethod]
     public void BookingApiAttribute_RequiresAuthenticationAndSharedRateLimit()
     {
         var attribute = new BookingApiAttribute();

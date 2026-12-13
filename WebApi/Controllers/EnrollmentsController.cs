@@ -41,4 +41,12 @@ public sealed class EnrollmentsController : BaseApiController
         var response = await _sender.Send(new ChangeEnrollmentSeatsCommand(CurrentUserId, id, request.Seats), ct);
         return Ok(response);
     }
+
+    [HttpPost("{id}/cancel")]
+    [ProducesResponseType(typeof(CancelEnrollmentResponse), StatusCodes.Status200OK)]
+    public async Task<ActionResult<CancelEnrollmentResponse>> Cancel(long id, CancellationToken ct)
+    {
+        var response = await _sender.Send(new CancelEnrollmentCommand(CurrentUserId, id), ct);
+        return Ok(response);
+    }
 }
