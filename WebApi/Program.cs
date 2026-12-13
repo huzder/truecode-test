@@ -35,7 +35,7 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddMediatR(configuration => configuration.RegisterServicesFromAssemblyContaining<Program>());
 builder.Services.AddTransient<IPipelineBehavior<CreateEnrollment, IActionResult>, IdempotencyBehavior<CreateEnrollment>>();
 builder.Services.AddTransient<IPipelineBehavior<JoinWaitlist, IActionResult>, IdempotencyBehavior<JoinWaitlist>>();
-AddPendingHandler<CreateEnrollment>();
+builder.Services.AddScoped<BookingStore>();
 AddPendingHandler<JoinWaitlist>();
 AddPendingHandler<ChangeEnrollmentSeats>();
 AddPendingHandler<CancelEnrollment>();
