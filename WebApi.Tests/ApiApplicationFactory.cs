@@ -8,6 +8,7 @@ public class ApiApplicationFactory : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        TestDatabase.EnsureInitializedAsync().GetAwaiter().GetResult();
         builder.UseEnvironment("Testing");
 
         builder.ConfigureAppConfiguration((_, configuration) =>

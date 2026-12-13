@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
 
@@ -7,7 +8,7 @@ public abstract class BaseApiController : ControllerBase
 {
     protected const string AdminRole = "admin";
 
-    protected long CurrentUserId => long.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    protected long CurrentUserId => long.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!, CultureInfo.InvariantCulture);
 
     protected bool IsAdmin => User.IsInRole(AdminRole);
 }

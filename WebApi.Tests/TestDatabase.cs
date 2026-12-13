@@ -20,21 +20,25 @@ public static class TestDatabase
 
     public static string RedisConnectionString { get; private set; } = null!;
 
-    [AssemblyInitialize]
-    public static async Task InitializeAsync(TestContext testContext)
+    private static readonly Lazy<Task> Initialization = new(InitializeAsync);
+
+    public static Task EnsureInitializedAsync() => Initialization.Value;
+
+    private static async Task InitializeAsync()
     {
         RedisConnectionString =
             Environment.GetEnvironmentVariable("TEST_REDIS") ?? DefaultRedisConnectionString;
 
-        _databaseName = $"club_tests_{Guid.NewGuid():N}";
+        var databaseName = $"club_tests_{Guid.NewGuid():N}";
 
         await using var connection = new NpgsqlConnection(ServerConnectionString);
         await connection.OpenAsync();
 
         await using var command = connection.CreateCommand();
-        command.CommandText = $"CREATE DATABASE \"{_databaseName}\"";
+        command.CommandText = $"CREATE DATABASE \"{databaseName}\"";
         await command.ExecuteNonQueryAsync();
 
+        _databaseName = databaseName;
         PostgresConnectionString = new NpgsqlConnectionStringBuilder(ServerConnectionString)
         {
             Database = _databaseName
